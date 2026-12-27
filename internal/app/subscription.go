@@ -308,7 +308,17 @@ func webLink(raw string) string {
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 		return ""
 	}
-	return u.String()
+	// A query is kept as it came, and may hold what a terminal obeys or what
+	// turns the text around: a link is printable ASCII only.
+	var link strings.Builder
+	for _, b := range []byte(u.String()) {
+		if b <= ' ' || b >= 0x7f {
+			fmt.Fprintf(&link, "%%%02X", b)
+		} else {
+			link.WriteByte(b)
+		}
+	}
+	return link.String()
 }
 
 // subscriptionTitle reads the display name a provider sends in Profile-Title

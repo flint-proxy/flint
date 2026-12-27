@@ -697,6 +697,7 @@ func TestWebLink(t *testing.T) {
 		"https://:443/":                                  "",
 		"https://bank.example@evil.example/":             "",
 		"https://t.example/\x1b[31m":                     "",
+		"https://t.example/я?q=\u009b2J\u202eб":          "https://t.example/%D1%8F?q=%C2%9B2J%E2%80%AE%D0%B1",
 		"t.example":                                      "",
 		"https://t.example/" + strings.Repeat("a", 2048): "",
 	} {
