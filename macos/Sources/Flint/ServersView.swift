@@ -344,6 +344,13 @@ final class ServersViewController: NSViewController, NSTableViewDataSource, NSTa
             about.toolTip = subscription.problem.isEmpty ? subscription.host : subscription.problem
             about.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             views += [about, spacer]
+            if subscription.hasMore {
+                let more = NSButton(image: NSImage(systemSymbolName: "info.circle", accessibilityDescription: L("From the Provider")) ?? NSImage(), target: self, action: #selector(moreClicked(_:)))
+                more.isBordered = false
+                more.toolTip = L("From the Provider")
+                more.identifier = .init(name)
+                views.append(more)
+            }
             if Model.shared.updating.contains(name) {
                 let spinner = NSProgressIndicator()
                 spinner.style = .spinning
@@ -454,6 +461,9 @@ final class ServersViewController: NSViewController, NSTableViewDataSource, NSTa
         if subscription.total > 0 {
             parts.append(String(format: L("%@ of %@ used"), amount(subscription.used), amount(subscription.total)))
         }
+        if subscription.reset > 0 {
+            parts.append(String(format: L("traffic resets %@"), Self.day.string(from: Date(timeIntervalSince1970: TimeInterval(subscription.reset)))))
+        }
         if subscription.expire > 0 {
             parts.append(String(format: L("until %@"), Self.day.string(from: Date(timeIntervalSince1970: TimeInterval(subscription.expire)))))
         }
@@ -462,6 +472,36 @@ final class ServersViewController: NSViewController, NSTableViewDataSource, NSTa
 
     @objc private func updateClicked(_ sender: NSButton) {
         if let name = sender.identifier?.rawValue { updateSubscription(name) }
+    }
+
+    @objc private func moreClicked(_ sender: NSButton) {
+        if let name = sender.identifier?.rawValue { showMore(name) }
+    }
+
+    @objc private func moreFromMenu(_ sender: NSMenuItem) {
+        if let name = sender.representedObject as? String { showMore(name) }
+    }
+
+    /// What the provider says about a subscription, and its links. They open
+    /// only from here, at a click.
+    private func showMore(_ name: String) {
+        guard let window = view.window,
+              let subscription = Model.shared.view.subscriptions.first(where: { $0.name == name }), subscription.hasMore else { return }
+        let alert = NSAlert()
+        alert.messageText = String(format: L("Subscription “%@”"), name)
+        alert.informativeText = subscription.announce.isEmpty ? subscription.host : subscription.announce
+        alert.addButton(withTitle: L("Close"))
+        var links: [String] = []
+        for (title, link) in [(L("Support"), subscription.support), (L("Provider’s Page"), subscription.page)] where !link.isEmpty {
+            alert.addButton(withTitle: title)
+            links.append(link)
+        }
+        alert.beginSheetModal(for: window) { response in
+            let index = response.rawValue - NSApplication.ModalResponse.alertSecondButtonReturn.rawValue
+            if links.indices.contains(index), let url = URL(string: links[index]), url.scheme == "https" {
+                NSWorkspace.shared.open(url)
+            }
+        }
     }
 
     private func updateSubscription(_ name: String) {
@@ -475,13 +515,18 @@ final class ServersViewController: NSViewController, NSTableViewDataSource, NSTa
         menu.removeAllItems()
         let clicked = table.clickedRow
         if clicked >= 0, clicked < rows.count, case .group(let name, _, _, _) = rows[clicked] {
-            guard Model.shared.view.subscriptions.contains(where: { $0.name == name }) else { return }
+            guard let subscription = Model.shared.view.subscriptions.first(where: { $0.name == name }) else { return }
             let update = menu.addItem(withTitle: L("Update Subscription"), action: #selector(updateFromMenu(_:)), keyEquivalent: "")
             update.target = self
             update.representedObject = name
             let settings = menu.addItem(withTitle: L("Subscription Settings…"), action: #selector(editSubscription(_:)), keyEquivalent: "")
             settings.target = self
             settings.representedObject = name
+            if subscription.hasMore {
+                let more = menu.addItem(withTitle: L("From the Provider"), action: #selector(moreFromMenu(_:)), keyEquivalent: "")
+                more.target = self
+                more.representedObject = name
+            }
             menu.addItem(.separator())
             let remove = menu.addItem(withTitle: L("Delete Subscription…"), action: #selector(removeSubscription(_:)), keyEquivalent: "")
             remove.target = self

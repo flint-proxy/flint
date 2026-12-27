@@ -302,6 +302,7 @@ public class Flint.ServersPage : Object, Flint.Page {
         row_action ("delete", () => delete_rows (menu_rows));
         row_action ("sub-update", () => subscriptions.update (menu_group));
         row_action ("sub-settings", () => subscriptions.edit (menu_group));
+        row_action ("sub-more", () => subscriptions.show_more (menu_group));
         row_action ("sub-delete", () => subscriptions.remove (menu_group));
         root.insert_action_group ("row", row_actions);
     }
@@ -329,13 +330,17 @@ public class Flint.ServersPage : Object, Flint.Page {
     public void open_menu (Gtk.Widget anchor, ServerItem item, double x, double y) {
         var m = new Menu ();
         if (item.is_heading) {
-            if (agent.s.view.subscription (item.group) == null) {
+            var sub = agent.s.view.subscription (item.group);
+            if (sub == null) {
                 return;
             }
             menu_group = item.group;
             var top = new Menu ();
             top.append (L.t ("Update Subscription"), "row.sub-update");
             top.append (L.t ("Subscription Settings…"), "row.sub-settings");
+            if (sub.has_more) {
+                top.append (L.t ("From the Provider"), "row.sub-more");
+            }
             m.append_section (null, top);
             var bottom = new Menu ();
             bottom.append (L.t ("Delete Subscription…"), "row.sub-delete");
@@ -403,6 +408,7 @@ public class Flint.ServersPage : Object, Flint.Page {
         }
         foreach (var sub in s.view.subscriptions) {
             sb.append_printf ("%s%lld%lld%lld%lld%s;", sub.name, sub.updated, sub.used, sub.total, sub.expire, sub.problem);
+            sb.append_printf ("%lld%s|%s|%s;", sub.reset, sub.announce, sub.support, sub.page);
         }
         // The order by latency moves rows as results come; other orders do not.
         if (order == "latency") {

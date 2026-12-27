@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/oviron/flint/internal/app"
 	"github.com/oviron/flint/internal/build"
@@ -30,6 +31,7 @@ const usage = `usage:
   flintctl on | off | status                turn the tunnel (mode tun) on or off through the helper, or show it;
                                               the local port and the system proxy run in the app
   flintctl sub add NAME URL                 add a group that is filled from a subscription address
+  flintctl sub list                         show subscriptions: traffic, dates and what the provider says
   flintctl sub update [NAME] | remove NAME  read a subscription again (all that are due without NAME), or delete it
   flintctl mode tun | system | proxy        capture everything, set the system proxy, or only open the local port
   flintctl port N                           the loopback port for HTTP and SOCKS
@@ -333,6 +335,13 @@ func cmdSub(st *store.Store, args []string) error {
 		return err
 	}
 	switch {
+	case len(args) == 1 && args[0] == "list":
+		view, err := app.Snapshot(st)
+		if err != nil {
+			return err
+		}
+		listSubscriptions(os.Stdout, view.Subscriptions)
+		return nil
 	case len(args) == 3 && args[0] == "add":
 		return report(app.AddSubscription(st, args[1], args[2]))
 	case len(args) == 2 && args[0] == "update":
@@ -344,7 +353,37 @@ func cmdSub(st *store.Store, args []string) error {
 	case len(args) == 2 && args[0] == "remove":
 		return app.RemoveSubscription(st, args[1])
 	}
-	return errors.New("usage: flintctl sub add NAME URL | update [NAME] | remove NAME")
+	return errors.New("usage: flintctl sub list | add NAME URL | update [NAME] | remove NAME")
+}
+
+// listSubscriptions writes what is known of each subscription. The address and
+// the provider's page are left out: they may carry the token of the account.
+func listSubscriptions(w io.Writer, subs []app.Subscription) {
+	day := func(unix int64) string { return time.Unix(unix, 0).Format(time.DateOnly) }
+	for _, sub := range subs {
+		fmt.Fprintf(w, "%s\t%s\n", sub.Name, sub.Host)
+		if sub.Updated > 0 {
+			fmt.Fprintf(w, "  updated: %s\n", time.Unix(sub.Updated, 0).Format("2006-01-02 15:04"))
+		}
+		if sub.Problem != "" {
+			fmt.Fprintf(w, "  the last update failed: %s\n", sub.Problem)
+		}
+		if sub.Total > 0 {
+			fmt.Fprintf(w, "  traffic: %.2f of %.2f GB used\n", float64(sub.Used)/1e9, float64(sub.Total)/1e9)
+		}
+		if sub.Reset > 0 {
+			fmt.Fprintf(w, "  traffic resets: %s\n", day(sub.Reset))
+		}
+		if sub.Expire > 0 {
+			fmt.Fprintf(w, "  until: %s\n", day(sub.Expire))
+		}
+		if sub.Support != "" {
+			fmt.Fprintf(w, "  support: %s\n", sub.Support)
+		}
+		if sub.Announce != "" {
+			fmt.Fprintf(w, "  from the provider:\n    %s\n", strings.ReplaceAll(sub.Announce, "\n", "\n    "))
+		}
+	}
 }
 
 // cmdDelay measures the named servers, or all of them, one after another.

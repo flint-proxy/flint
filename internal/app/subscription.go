@@ -34,13 +34,26 @@ type Subscription struct {
 	Agent   string `json:"agent"`
 	Every   int    `json:"every"`
 	Skip    string `json:"skip"`
+	// Reset is when the traffic counts from zero again, unix seconds; 0 when
+	// the provider did not say or the day has passed.
+	Reset int64 `json:"reset"`
+	// Announce is the provider's text, a few lines at most. Support and Page
+	// are https links, opened only at a click; Page may carry the token of
+	// the account, so it is not shown.
+	Announce string `json:"announce"`
+	Support  string `json:"support"`
+	Page     string `json:"page"`
 }
 
 func subscriptions(state store.State) []Subscription {
 	out := []Subscription{}
 	for _, sub := range state.Subscriptions {
 		view := Subscription{Name: sub.Name, Used: sub.Used, Total: sub.Total, Expire: sub.Expire, Problem: sub.Problem,
-			Agent: sub.Agent, Every: sub.Every, Skip: sub.Skip}
+			Agent: sub.Agent, Every: sub.Every, Skip: sub.Skip,
+			Announce: sub.Announce, Support: webLink(sub.Support), Page: webLink(sub.Page)}
+		if sub.Reset > time.Now().Unix() {
+			view.Reset = sub.Reset
+		}
 		if u, err := url.Parse(sub.URL); err == nil {
 			view.Host = u.Host
 		}
@@ -76,6 +89,9 @@ type fetched struct {
 	title               string
 	hours               int
 	used, total, expire int64
+	reset               int64
+	announce            string
+	support, page       string
 }
 
 // fetchSubscription reads a subscription. When no custom client name is set, it
@@ -192,32 +208,110 @@ func fetchOne(address, agent, hwid string) (fetched, error) {
 		case "total":
 			out.total = n
 		case "expire":
-			// A date past what calendars write is not one.
-			if n > 0 && n <= 253402300799 {
-				out.expire = n
-			}
+			out.expire = calendarDay(n)
 		}
 	}
+	if n, err := strconv.ParseInt(strings.TrimSpace(resp.Header.Get("Subscription-Refill-Date")), 10, 64); err == nil {
+		out.reset = calendarDay(n)
+	}
+	out.announce = cleanAnnounce(headerText(resp.Header.Get("Announce")))
+	out.support = webLink(headerText(resp.Header.Get("Support-Url")))
+	out.page = webLink(headerText(resp.Header.Get("Profile-Web-Page-Url")))
 	return out, nil
+}
+
+// calendarDay is unix seconds, or zero for a date past what calendars write.
+func calendarDay(n int64) int64 {
+	if n > 0 && n <= 253402300799 {
+		return n
+	}
+	return 0
+}
+
+// headerText is the text of a header that comes plain or as `base64:`; empty
+// when it does not decode.
+func headerText(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if len(raw) < len("base64:") || !strings.EqualFold(raw[:len("base64:")], "base64:") {
+		return raw
+	}
+	encoded := strings.TrimRight(strings.TrimSpace(raw[len("base64:"):]), "=")
+	for _, enc := range []*base64.Encoding{base64.RawStdEncoding, base64.RawURLEncoding} {
+		if decoded, err := enc.DecodeString(encoded); err == nil {
+			return string(decoded)
+		}
+	}
+	return ""
+}
+
+// The most of an announcement that is kept.
+const (
+	announceRunes = 500
+	announceLines = 12
+)
+
+// cleanAnnounce leaves of a provider's announcement what is safe to show:
+// words and line breaks, without control characters or marks that turn the
+// direction of the text, and no longer than a dialog holds.
+func cleanAnnounce(s string) string {
+	if !utf8.ValidString(s) {
+		return ""
+	}
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n', r == '\u200d': // the joiner holds emoji together
+			return r
+		case r == '\t':
+			return ' '
+		case unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp):
+			return -1
+		}
+		return r
+	}, s)
+	if s = strings.TrimSpace(s); s == "" {
+		return ""
+	}
+	var lines []string
+	for _, line := range strings.Split(s, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" && lines[len(lines)-1] == "" {
+			continue
+		}
+		lines = append(lines, line)
+	}
+	cut := len(lines) > announceLines
+	if cut {
+		lines = lines[:announceLines]
+	}
+	runes := []rune(strings.Join(lines, "\n"))
+	if len(runes) > announceRunes {
+		runes, cut = runes[:announceRunes], true
+	}
+	if cut {
+		return strings.TrimSpace(string(runes)) + "…"
+	}
+	return string(runes)
+}
+
+// webLink is a provider's link when it is one a browser may be sent to:
+// https, with a host and no user name to pass for one. Empty otherwise.
+func webLink(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if len(raw) > 2048 {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+		return ""
+	}
+	return u.String()
 }
 
 // subscriptionTitle reads the display name a provider sends in Profile-Title
 // (plain or `base64:`) or Content-Disposition's filename.
 func subscriptionTitle(h http.Header) string {
-	if raw := strings.TrimSpace(h.Get("Profile-Title")); raw != "" {
-		if len(raw) >= len("base64:") && strings.EqualFold(raw[:len("base64:")], "base64:") {
-			encoded := strings.TrimRight(strings.TrimSpace(raw[len("base64:"):]), "=")
-			for _, enc := range []*base64.Encoding{base64.RawStdEncoding, base64.RawURLEncoding} {
-				if decoded, err := enc.DecodeString(encoded); err == nil {
-					if name := cleanTitle(string(decoded)); name != "" {
-						return name
-					}
-					break
-				}
-			}
-		} else if name := cleanTitle(raw); name != "" {
-			return name
-		}
+	if name := cleanTitle(headerText(h.Get("Profile-Title"))); name != "" {
+		return name
 	}
 	if disp := strings.TrimSpace(h.Get("Content-Disposition")); disp != "" {
 		if _, params, err := mime.ParseMediaType(disp); err == nil {
@@ -545,5 +639,6 @@ next:
 	state.Servers = kept
 	sub.Updated, sub.Problem = time.Now(), ""
 	sub.Hours, sub.Used, sub.Total, sub.Expire = got.hours, got.used, got.total, got.expire
+	sub.Reset, sub.Announce, sub.Support, sub.Page = got.reset, got.announce, got.support, got.page
 	return result, nil
 }

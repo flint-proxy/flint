@@ -58,6 +58,16 @@ struct Subscription: Decodable, Equatable {
     var agent = ""
     var every = 0
     var skip = ""
+    /// When the traffic counts from zero again; 0 when not known.
+    var reset = 0
+    /// The provider's text and its https links; the page may carry a token,
+    /// so its address is not shown.
+    var announce = ""
+    var support = ""
+    var page = ""
+
+    /// The provider said something beside the numbers.
+    var hasMore: Bool { !announce.isEmpty || !support.isEmpty || !page.isEmpty }
 }
 
 struct Connection: Decodable, Equatable {

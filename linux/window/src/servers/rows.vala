@@ -55,6 +55,7 @@ namespace Flint {
         Gtk.Label heading;
         Gtk.Label count;
         Gtk.Label about;
+        Gtk.Button more;
         Gtk.Button refresh;
         Gtk.Spinner refreshing;
 
@@ -108,6 +109,15 @@ namespace Flint {
             about = Ui.label ("", { "dim-label", "caption" });
             about.hexpand = true;
             about.ellipsize = Pango.EllipsizeMode.END;
+            more = new Gtk.Button.from_icon_name ("dialog-information-symbolic");
+            more.add_css_class ("flat");
+            more.add_css_class ("circular");
+            more.valign = Gtk.Align.CENTER;
+            more.clicked.connect (() => {
+                if (item != null) {
+                    page.subscriptions.show_more (item.group);
+                }
+            });
             refresh = new Gtk.Button.from_icon_name ("view-refresh-symbolic");
             refresh.add_css_class ("flat");
             refresh.add_css_class ("circular");
@@ -126,6 +136,7 @@ namespace Flint {
             heading_box.append (heading);
             heading_box.append (count);
             heading_box.append (about);
+            heading_box.append (more);
             heading_box.append (refresh);
             heading_box.append (refreshing);
             var toggle_click = new Gtk.GestureClick ();
@@ -139,6 +150,7 @@ namespace Flint {
                 }
                 var picked = heading_box.pick (x, y, Gtk.PickFlags.DEFAULT);
                 if (picked != null && (picked == refresh || picked.is_ancestor (refresh)
+                    || picked == more || picked.is_ancestor (more)
                     || picked == chevron || picked.is_ancestor (chevron))) {
                     return;
                 }
@@ -260,6 +272,7 @@ namespace Flint {
             }
             var sub = s.view.subscription (name);
             about.visible = sub != null;
+            more.visible = sub != null && sub.has_more;
             refresh.visible = sub != null && !s.is_updating (name);
             refreshing.visible = sub != null && s.is_updating (name);
             if (sub == null) {
@@ -274,6 +287,7 @@ namespace Flint {
                 about.remove_css_class ("warning");
                 about.add_css_class ("dim-label");
             }
+            more.tooltip_text = L.t ("From the Provider");
             refresh.tooltip_text = L.t ("Update Subscription");
         }
 
@@ -294,6 +308,10 @@ namespace Flint {
             }
             if (sub.total > 0) {
                 parts += L.f ("%@ of %@ used", Fmt.amount (sub.used), Fmt.amount (sub.total));
+            }
+            var reset = sub.reset > 0 ? Fmt.day (sub.reset) : null;
+            if (reset != null) {
+                parts += L.f ("traffic resets %@", reset);
             }
             var until = sub.expire > 0 ? Fmt.day (sub.expire) : null;
             if (until != null) {
