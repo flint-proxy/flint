@@ -9,14 +9,21 @@ import (
 
 // Info is what a core says of itself with -version.
 type Info struct {
-	// Build is the version of Flint the core was built with; a core speaks
-	// the frames of its own build only.
+	// Build is the version of what it was built for: a version of Flint,
+	// or core-API.SERIAL for a core release.
 	Build string `json:"build"`
+	// API and Serial are the core release its source stood at; see ID.
+	API    int `json:"api"`
+	Serial int `json:"serial"`
 	// Line is the line of mihomo it links: compat, full or mainline.
 	Line string `json:"line"`
-	// Mihomo is the version of mihomo it links, as its module names it.
+	// Mihomo is the version of mihomo it links, as its module names it, with
+	// the revision of the core when it has one (Release.Mihomo).
 	Mihomo string `json:"mihomo"`
 }
+
+// ID is the core release the core belongs to.
+func (i Info) ID() ID { return ID{API: i.API, Serial: i.Serial} }
 
 const mihomoModule = "github.com/metacubex/mihomo"
 
@@ -24,7 +31,8 @@ const mihomoModule = "github.com/metacubex/mihomo"
 // recorded: the line is the replace of mihomo, so the module files are the
 // one place it is written.
 func Self() Info {
-	info := Info{Build: build.Version}
+	own := Own()
+	info := Info{Build: build.Version, API: own.API, Serial: own.Serial}
 	bi, ok := debug.ReadBuildInfo()
 	if !ok {
 		return info
@@ -39,6 +47,7 @@ func Self() Info {
 			info.Line, info.Mihomo = Mainline, dep.Version
 		}
 	}
+	info.Mihomo = own.label(info.Line, info.Mihomo)
 	return info
 }
 

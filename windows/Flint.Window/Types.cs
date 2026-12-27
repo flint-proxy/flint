@@ -216,6 +216,10 @@ public sealed class CoreLine
     public bool BuiltIn { get; set; }
     /// The version of mihomo; empty for a moment at start.
     public string Mihomo { get; set; } = "";
+    /// Of the built-in line: a newer build runs in place of the app's own.
+    public bool Downloaded { get; set; }
+    /// The mihomo of a newer build that can be downloaded; empty is none.
+    public string Update { get; set; } = "";
     /// "ready", "absent" or "downloading".
     public string State { get; set; } = "";
     public double Progress { get; set; }

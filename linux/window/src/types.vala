@@ -488,7 +488,11 @@ namespace Flint {
     public class CoreLine : Object {
         public string id;
         public bool built_in;
+        /// Of the built-in line: a newer build runs in place of the app's own.
+        public bool downloaded;
         public string mihomo;
+        /// The mihomo of a newer build that can be downloaded, or "".
+        public string update;
         /// "ready", "absent" or "downloading".
         public string state;
         /// While downloading, from 0 to 1.
@@ -500,6 +504,8 @@ namespace Flint {
         public CoreLine.from_json (Json.Object o) {
             id = J.str (o, "id");
             built_in = J.flag (o, "builtIn");
+            downloaded = J.flag (o, "downloaded");
+            update = J.str (o, "update");
             mihomo = J.str (o, "mihomo");
             state = J.str (o, "state");
             progress = J.real (o, "progress");

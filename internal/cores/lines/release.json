@@ -1,0 +1,9 @@
+{
+  "api": 1,
+  "serial": 1,
+  "mihomo": {
+    "compat": "v1.19.36-compat.2",
+    "mainline": "v1.19.36",
+    "full": "v1.19.36-full.2"
+  }
+}

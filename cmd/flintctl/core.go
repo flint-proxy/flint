@@ -25,19 +25,19 @@ type chosenCoreFlags struct{ dir, line *string }
 func addChosenCoreFlags(flags *flag.FlagSet) chosenCoreFlags {
 	return chosenCoreFlags{
 		dir:  flags.String("core-dir", "", "the folder of a downloaded core to run in place of the built-in one"),
-		line: flags.String("core-line", "", "the line of that core: "+strings.Join(cores.Lines()[1:], ", ")),
+		line: flags.String("core-line", "", "the line of that core: "+strings.Join(cores.Lines(), ", ")),
 	}
 }
 
 // check reads and checks the chosen core before anything is stopped: the
-// signature of the release, that it is this build's line for this system,
+// signature of the release, that it is a core for this build and system,
 // and its hash. What is checked is what placeChosenCore writes; nil is the
 // built-in core.
 func (f chosenCoreFlags) check() ([]byte, error) {
 	if *f.dir == "" {
 		return nil, nil
 	}
-	program, err := cores.VerifyDir(*f.dir, build.Version, *f.line)
+	program, err := cores.VerifyDir(*f.dir, *f.line)
 	if err != nil {
 		return nil, fmt.Errorf("the chosen core did not check: %w", err)
 	}
@@ -89,6 +89,11 @@ func cmdCore(args []string) error {
 		return err
 	}
 	if len(args) == 0 || args[0] == "list" {
+		if m.Release {
+			if err := m.Check(context.Background()); err != nil {
+				fmt.Fprintln(os.Stderr, "newer cores were not looked for:", err)
+			}
+		}
 		st := m.State()
 		for _, line := range st.Lines {
 			mark := " "
@@ -98,6 +103,12 @@ func cmdCore(args []string) error {
 			note := line.State
 			if line.BuiltIn {
 				note = "built in"
+			}
+			if line.Downloaded {
+				note = "downloaded"
+			}
+			if line.Update != "" {
+				note += ", " + line.Update + " is available"
 			}
 			if line.Error != "" {
 				note += ": " + line.Error
@@ -114,18 +125,45 @@ func cmdCore(args []string) error {
 			return err
 		}
 		fmt.Printf("the %s core runs from the next start\n", args[1])
-		run, quoted := "sudo flintctl", func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
-		if runtime.GOOS == "windows" {
-			run, quoted = "as administrator: flintctl", func(s string) string { return `"` + s + `"` }
+		printHelperInstall(m)
+		return nil
+	}
+	if args[0] == "update" && len(args) <= 2 {
+		line := m.Selected()
+		if len(args) == 2 {
+			line = args[1]
 		}
-		if dir, line := m.HelperCore(); dir != "" {
-			fmt.Printf("for the tunnel, install the helper with it, %s helper install -core-dir %s -core-line %s\n", run, quoted(dir), line)
-		} else {
-			fmt.Printf("for the tunnel, install the helper again, %s helper install\n", run)
+		fetched, err := m.Update(context.Background(), line)
+		if err != nil {
+			return err
+		}
+		if !fetched {
+			fmt.Printf("the %s core is the newest\n", line)
+			return nil
+		}
+		fmt.Printf("the %s core is updated\n", line)
+		if line == m.Selected() {
+			printHelperInstall(m)
 		}
 		return nil
 	}
-	return errors.New("usage: flintctl core [list] | use " + strings.Join(cores.Lines(), " | "))
+	if args[0] == "remove" && len(args) == 2 {
+		return m.Remove(args[1])
+	}
+	return errors.New("usage: flintctl core [list] | use LINE | update [LINE] | remove LINE; the lines are " + strings.Join(cores.Lines(), ", "))
+}
+
+// printHelperInstall says how the tunnel gets the core that runs next.
+func printHelperInstall(m *cores.Manager) {
+	run, quoted := "sudo flintctl", func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+	if runtime.GOOS == "windows" {
+		run, quoted = "as administrator: flintctl", func(s string) string { return `"` + s + `"` }
+	}
+	if dir, line := m.HelperCore(); dir != "" {
+		fmt.Printf("for the tunnel, install the helper with it, %s helper install -core-dir %s -core-line %s\n", run, quoted(dir), line)
+	} else {
+		fmt.Printf("for the tunnel, install the helper again, %s helper install\n", run)
+	}
 }
 
 // coreManager is the choice of core as the app keeps it; asked, it learns
@@ -144,6 +182,14 @@ func coreManager(ask bool) (*cores.Manager, error) {
 		Version:     build.Version,
 		Release:     build.Released(),
 		BuiltInPath: filepath.Join(filepath.Dir(self), app.CoreName),
+	}
+	// The app may run one of the downloaded cores; the helper has a copy of
+	// its own.
+	m.Running = func() string {
+		if helper.LocalRunning(filepath.Join(dir, "core")) {
+			return cores.Unknown
+		}
+		return ""
 	}
 	if ask {
 		m.ReadBuiltIn()

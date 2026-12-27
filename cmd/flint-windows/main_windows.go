@@ -124,8 +124,9 @@ func main() {
 		Quit:          h.quit,
 	}
 	h.agent.StartTelemetry(h.lang)
-	h.agent.StartCores(h.dir)
+	// Before the cores, which ask it whether to look for newer ones.
 	h.startUpdater()
+	h.agent.StartCores(h.dir)
 	go h.agent.Serve(listener)
 	h.model.Start()
 	if !*background {

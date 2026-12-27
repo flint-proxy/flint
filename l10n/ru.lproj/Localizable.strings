@@ -285,7 +285,10 @@
 "The report was sent. Thank you!" = "Отчёт отправлен. Спасибо!";
 "Could not send the report" = "Не удалось отправить отчёт";
 "Core" = "Ядро";
-"Choose the build of mihomo that runs. Each one comes with this version of Flint and is checked against the release's signature." = "Выберите сборку mihomo, которая будет работать. Каждая выпущена вместе с этой версией Flint и проверяется по подписи релиза.";
+"Choose the build of mihomo that runs. New builds come apart from Flint's own updates; each is checked against its release's signature." = "Выберите сборку mihomo, которая будет работать. Новые сборки выходят отдельно от обновлений Flint, и каждая проверяется по подписи своего релиза.";
+"Use Built-In" = "Вернуть встроенное";
+"%@ is available" = "доступна %@";
+"Update" = "Обновить";
 "Built in" = "Встроенное";
 "In use" = "Используется";
 "Use" = "Использовать";

@@ -120,8 +120,8 @@ jobs:
             go test -modfile="$mod" ./internal/core/... ./internal/cores/... ./cmd/flint-core/...
           done
           scripts/cores.sh vulncheck "$bin" linux/amd64 linux/arm64 windows/amd64 windows/arm64
-          scripts/cores.sh build linux amd64 cores 0.0.0-ci ''
-          scripts/cores.sh check cores 0.0.0-ci
+          scripts/cores.sh build linux amd64 cores ''
+          scripts/cores.sh check cores
           rm -rf cores
       # Vala's warnings would be lost in the log: any of them fails the build.
       - name: Build the app and its packages

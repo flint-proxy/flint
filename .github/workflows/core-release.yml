@@ -1,0 +1,121 @@
+name: core-release
+
+# A core-API.SERIAL tag builds every line of the core for every system and
+# publishes them as a release of their own, which Flint updates its cores from
+# (internal/cores). The tag is what scripts/cores.sh release says. The release
+# is never the latest one: copies of Flint follow that for their own updates.
+# Flint offers it once make sign-release has signed it.
+on:
+  push:
+    tags: ['core-*']
+
+permissions:
+  contents: read
+
+env:
+  # The patch release too: the runners' cached Go may lag behind a security fix.
+  GO_VERSION: '1.27.5'
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { runner: macos-26, systems: darwin/arm64 }
+          - { runner: ubuntu-24.04, systems: linux/amd64 windows/amd64 }
+          - { runner: ubuntu-24.04-arm, systems: linux/arm64 windows/arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: The tag is the release the source stands at
+        run: |
+          want="core-$(scripts/cores.sh release)"
+          if [ "$GITHUB_REF_NAME" != "$want" ]; then
+            echo "::error::the source stands at $want, not $GITHUB_REF_NAME"; exit 1
+          fi
+      - name: Build
+        env:
+          SYSTEMS: ${{ matrix.systems }}
+        run: |
+          for system in $SYSTEMS; do
+            scripts/cores.sh build "${system%/*}" "${system#*/}" out release
+          done
+          scripts/cores.sh check out
+          ls -l out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cores-${{ matrix.runner }}
+          path: out/*
+          if-no-files-found: error
+
+  # The Windows cores are built on Linux; here they run.
+  windows:
+    needs: build
+    strategy:
+      matrix:
+        runner: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: out
+          merge-multiple: true
+      - run: scripts/cores.sh check out
+
+  publish:
+    needs: [build, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: out
+          merge-multiple: true
+      # Three lines for five systems.
+      - name: Checksums and notes
+        run: |
+          cd out
+          test "$(find . -maxdepth 1 -name "Flint-$GITHUB_REF_NAME-*.gz" | wc -l)" -eq 15
+          test "$(find . -type f | wc -l)" -eq 15
+          sha256sum Flint-core-* > SHA256SUMS && cat SHA256SUMS
+          {
+            echo "Cores for Flint, which downloads them itself: **Settings › System › Core**, or \`flintctl core update\`. Flint takes them when they fit its version; the app itself is in the [latest release](https://github.com/oviron/flint/releases/latest)."
+            echo
+            for line in compat mainline full; do
+              version=$(sed -n "s/^.*  Flint-$GITHUB_REF_NAME-$line-\(.*\)-linux-x64\.gz$/\1/p" SHA256SUMS)
+              echo "- \`$line\`: mihomo \`$version\`"
+            done
+          } > ../notes.md
+          cat ../notes.md
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: out/SHA256SUMS
+      # The sums themselves too: make sign-release checks that the file it
+      # signs is the one this workflow made.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/SHA256SUMS
+      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          body_path: notes.md
+          make_latest: false
+          files: out/*
+          fail_on_unmatched_files: true

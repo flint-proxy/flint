@@ -66,10 +66,11 @@ func FlintStart(lang *C.char, emit C.FlintEmit) {
 			return info
 		}
 		a.StartTelemetry(language)
+		// Before the cores, which ask it whether to look for newer ones.
+		startUpdater(a, language)
 		if self, err := os.Executable(); err == nil {
 			a.StartCores(filepath.Dir(self))
 		}
-		startUpdater(a, language)
 		local, _ = a.Local(func(event []byte) {
 			text := C.CString(string(event))
 			defer C.free(unsafe.Pointer(text))

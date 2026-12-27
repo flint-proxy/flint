@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/oviron/flint/internal/build"
 	"github.com/oviron/flint/internal/cores"
 )
 
@@ -33,16 +32,17 @@ func ChosenCorePath() string {
 }
 
 // PickCore is the core the helper runs: the chosen one when there is one of
-// this build, else builtIn. A chosen core of another build, as after a
-// package upgrade restarted the helper, is passed over, so that the tunnel
-// comes back on the built-in core with no download and no prompt.
+// this build's API and not older than it, else builtIn (cores.Takes). One
+// that does not fit, as may be after a package upgrade restarted the helper,
+// is passed over, so that the tunnel comes back on the built-in core with no
+// download and no prompt.
 func PickCore(builtIn string) string {
 	chosen := ChosenCorePath()
 	if _, err := os.Stat(chosen); err != nil {
 		return builtIn
 	}
 	info, err := cores.Run(chosen)
-	if err != nil || info.Build != build.Version || info.Line == "" {
+	if err != nil || !cores.Takes(info) {
 		return builtIn
 	}
 	return chosen
