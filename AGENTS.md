@@ -25,16 +25,25 @@ menu of Windows and Linux (`internal/tray`).
   module files in `internal/cores/lines`, written from `go.mod` by
   `scripts/cores.sh tidy` (its table holds their versions); run it after any
   change of `go.mod`, a dependency bump included, or CI fails.
-- A core speaks Flint's frames, so the app takes a downloaded core only from
-  the release of its own version (`internal/cores`), with `SHA256SUMS` signed
-  by both release keys. Root never runs what the user side can change: the
-  helper installer checks the download again itself and writes its own copy
-  (`helper.ChosenCorePath`), and the helper runs that copy only when it is of
-  the helper's build (`helper.PickCore`), the built-in core otherwise. A
-  choice takes effect at the next start: nothing drops a running connection,
-  and its guard, to switch. A helper with another core than the chosen one
-  is `CorePending`, which asks for an install only before the tunnel starts,
-  unlike `Outdated`.
+- Cores are released apart from the app, as `core-API.SERIAL` releases of this
+  repository, and the app updates them itself (`internal/cores`).
+  `internal/cores/lines/release.json` is the release the source stands at.
+  `API` is the contract between the app or the helper and a core: raise it by
+  hand when a core built before a change would not serve an app built after it,
+  or the other way round (`cores.ID` says what counts). `SERIAL` grows with the
+  cores; `scripts/cores.sh tidy` raises it when a line's mihomo changes, and
+  `scripts/cores.sh raise` for another change of the core. The app and the
+  helper take a core only of their own API, never one older than they were
+  built with, and only with `SHA256SUMS` signed by both release keys. Root
+  never runs what the user side can change: the helper installer checks the
+  download again itself and writes its own copy (`helper.ChosenCorePath`), and
+  the helper runs that copy only while it fits (`helper.PickCore`), the
+  built-in core otherwise. A choice or an update takes effect at the next
+  start: nothing drops a running connection, and its guard, to switch. A
+  helper with another core than the chosen one is `CorePending`, which asks
+  for an install only before the tunnel starts, unlike `Outdated`.
+- `releases/latest` is what every copy of Flint follows for its own updates: a
+  core release is published with `make_latest: false`, always.
 - A core whose mihomo lacks a fingerprint the import writes runs the one it
   was made from (`core.adaptFingerprint`: `chrome155` → `chrome` on
   `mainline`) and says so in its log.
@@ -102,10 +111,10 @@ menu of Windows and Linux (`internal/tray`).
 - `internal/policy` — routing policy documents.
 - `internal/compile` — server + policy → the config the core runs.
 - `internal/core` — mihomo inside a process.
-- `internal/cores` — the choice of core: the lines, downloads from this
-  version's release and their checks; `flint-core -version` says what a core
-  is. `scripts/cores.sh` writes the lines' module files, builds their cores
-  for the release and checks them.
+- `internal/cores` — the choice of core and its updates: the lines, core
+  releases, downloads and their checks; `flint-core -version` says what a core
+  is. `scripts/cores.sh` writes the lines' module files and `release.json`,
+  builds the cores of a core release and checks them.
 - `internal/helper` — the supervisor and its protocol: privileged in the
   helper for the tunnel, in the app for the other modes. It checks the server
   and the rules it is handed and builds the config itself; it links no core
@@ -178,13 +187,15 @@ menu of Windows and Linux (`internal/tray`).
 make check        # gofmt, go vet, go test
 make app          # tools, bridge, Swift build, dist/Flint.app (ad hoc signed)
 make app-dev      # CHANNEL=dev: dist/Flint Dev.app (io.github.oviron.flint.dev, flint-dev store/port/helper)
-scripts/cores.sh tidy   # after a change of go.mod: the other lines' module files
+scripts/cores.sh tidy   # after a change of go.mod: the other lines' module files, release.json
 ```
 
 A change that touches mihomo's side (`internal/core`, `cmd/flint-core`) is
 also tested on the other lines: `go test -modfile=internal/cores/lines/<line>.mod
 ./internal/core/...`. A hand-built copy has no release and offers only the
-built-in core; the downloads are checked end to end on a pre-release tag.
+built-in core; the downloads are checked end to end with a build whose
+`build.Channel` is `release` and whose `release.json` stands below the
+published core release.
 
 A change to telemetry also runs the shared scrub cases (`go test ./internal/telemetry`)
 and, in a test run with a scratch `FLINT_HOME`, checks that nothing is queued
@@ -245,14 +256,18 @@ the host, the window or the helper service.
 A `v*` tag runs `release.yml`: the version comes from the tag, the notes from
 the tag's section in `CHANGELOG.md` (rename `[Unreleased]` to the version
 before tagging). Linux packages are built on Ubuntu 24.04 runners of each
-architecture. Each system's job also builds the other lines' cores
-(`Flint-<version>-core-<line>-<os>-<arch>.gz`); the release has all ten or
-is not published. Third-party actions are pinned by SHA. Only its builds carry
+architecture. Third-party actions are pinned by SHA. Only its builds carry
 `build.Channel=release` and look for updates (`internal/update`): installed
 macOS and Windows copies install them, Linux and portable copies open the
 release page. After it publishes, `make sign-release TAG=v…` checks the
 attestation of `SHA256SUMS` and signs it with the Ed25519 and ML-DSA-65 keys
 in the maintainer's keychain, which CI never gets. The public halves are
 `update.PublicKey` and `update.MLDSA65PublicKey`; a release whose
-`SHA256SUMS.sig` is missing or does not check is not offered, and its cores
-are not downloaded until both signatures are there.
+`SHA256SUMS.sig` is missing or does not check is not offered.
+
+A new core alone needs no release of the app: after the change is on `main`,
+tag it `core-$(scripts/cores.sh release)`. `core-release.yml` builds three
+lines for five systems and publishes them, and `make sign-release
+TAG=core-…` signs them; Flint offers a core only once both signatures are
+there. A release of the app comes after the core release its source stands at,
+and `release.yml` refuses to start without it.

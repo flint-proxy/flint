@@ -349,6 +349,10 @@ public class Flint.Agent : Object {
         return yield ask ("useCore", (b) => b.set_member_name ("text").add_string_value (line));
     }
 
+    public async Reply update_core (string line) {
+        return yield ask ("updateCore", (b) => b.set_member_name ("text").add_string_value (line));
+    }
+
     public async Reply remove_core (string line) {
         return yield ask ("removeCore", (b) => b.set_member_name ("text").add_string_value (line));
     }

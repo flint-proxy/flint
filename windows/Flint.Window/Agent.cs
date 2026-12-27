@@ -315,6 +315,7 @@ public sealed class Agent
     /// Makes the core of that line the choice, downloading it first if needed:
     /// the reply waits for the download.
     public Task<Reply> UseCore(string line) => Ask(new Message { Action = "useCore", Text = line });
+    public Task<Reply> UpdateCore(string line) => Ask(new Message { Action = "updateCore", Text = line });
     public Task<Reply> RemoveCore(string line) => Ask(new Message { Action = "removeCore", Text = line });
 
     public Task<Reply> SetConsent(bool? crashes = null, bool? stats = null) => Ask(id =>

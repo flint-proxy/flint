@@ -26,13 +26,15 @@ public class Flint.CoresGroup : Object {
         public Gtk.Button use;
         public Gtk.Button remove;
         public Gtk.Button download;
+        public Gtk.Button update;
+        public Gtk.Label? tag;
     }
 
     public CoresGroup (Agent agent) {
         this.agent = agent;
         group = new Adw.PreferencesGroup ();
         group.title = L.t ("Core");
-        group.description = L.t ("Choose the build of mihomo that runs. Each one comes with this version of Flint and is checked against the release's signature.");
+        group.description = L.t ("Choose the build of mihomo that runs. New builds come apart from Flint's own updates; each is checked against its release's signature.");
         // Not a row: the group puts it under the list.
         note = Ui.label ("", { "dim-label", "caption" });
         note.wrap = true;
@@ -73,8 +75,10 @@ public class Flint.CoresGroup : Object {
             var tag = Ui.label (L.t ("Built in"), { "caption", "core-tag" });
             tag.valign = Gtk.Align.CENTER;
             heading.append (tag);
+            r.tag = tag;
         }
         r.version = Ui.label ("", { "dim-label", "caption", "numeric" });
+        r.version.wrap = true;
         var text = Ui.label (about (line.id), { "dim-label", "caption" });
         text.wrap = true;
         text.visible = text.label != "";
@@ -107,8 +111,10 @@ public class Flint.CoresGroup : Object {
         r.use.clicked.connect (() => use_core.begin (id));
         r.download = new Gtk.Button.with_label (L.t ("Download"));
         r.download.clicked.connect (() => use_core.begin (id));
-        r.remove = new Gtk.Button.with_label (L.t ("Remove"));
+        r.remove = new Gtk.Button.with_label (line.built_in ? L.t ("Use Built-In") : L.t ("Remove"));
         r.remove.clicked.connect (() => remove_core.begin (id));
+        r.update = new Gtk.Button.with_label (L.t ("Update"));
+        r.update.clicked.connect (() => update_core.begin (id));
 
         var side = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
         side.valign = Gtk.Align.CENTER;
@@ -117,6 +123,7 @@ public class Flint.CoresGroup : Object {
         side.append (r.remove);
         side.append (r.use);
         side.append (r.download);
+        side.append (r.update);
 
         var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 12);
         box.margin_start = box.margin_end = 12;
@@ -134,7 +141,15 @@ public class Flint.CoresGroup : Object {
 
     void show_row (Row r, CoreLine line, CoresState cores) {
         r.version.label = line.mihomo != "" ? "mihomo " + line.mihomo : "";
+        if (line.update != "") {
+            r.version.label += " · " + L.f ("%@ is available", line.update);
+        }
         r.version.visible = line.mihomo != "";
+        // A newer build of the built-in line runs in its place until the
+        // person goes back to the one the app carries.
+        if (r.tag != null) {
+            r.tag.visible = !line.downloaded;
+        }
         r.error.label = line.error;
         r.error.visible = line.error != "";
 
@@ -153,9 +168,12 @@ public class Flint.CoresGroup : Object {
         // downloaded, so it can still be chosen.
         var selected = line.id == cores.selected;
         r.use.visible = !selected && line.state == "ready";
-        r.remove.visible = r.use.visible && !chosen && !line.built_in;
+        r.remove.visible = line.built_in
+            ? line.downloaded && line.state == "ready"
+            : r.use.visible && !chosen;
+        r.update.visible = line.state == "ready" && line.update != "";
         r.download.visible = line.state == "absent";
-        r.use.sensitive = r.remove.sensitive = r.download.sensitive = !waiting;
+        r.use.sensitive = r.remove.sensitive = r.download.sensitive = r.update.sensitive = !waiting;
     }
 
     public void update () {
@@ -206,11 +224,21 @@ public class Flint.CoresGroup : Object {
         // the helper is updated, so that is the one note then.
         if (st.core_pending) {
             notes += L.t ("The tunnel runs the chosen core once the helper is updated.");
-        } else if (st.running && st.core != null && st.core.line != "" && st.core.line != cores.active) {
+        } else if (st.running && st.core != null && st.core.line != "" && !runs_next (st.core, cores)) {
             notes += L.t ("Takes effect at the next connection.");
         }
         note.label = string.joinv ("\n", notes);
         note.visible = notes.length > 0;
+    }
+
+    /// Whether the core that runs is the one the next start runs.
+    static bool runs_next (CoreId running, CoresState cores) {
+        foreach (var line in cores.lines) {
+            if (line.id == running.line && line.mihomo != "" && line.mihomo != running.mihomo) {
+                return false;
+            }
+        }
+        return running.line == cores.active;
     }
 
     /// Chooses a line, downloading it first when it is not there; the rows
@@ -219,6 +247,13 @@ public class Flint.CoresGroup : Object {
         working.add (id);
         update ();
         var reply = yield agent.use_core (id);
+        done (id, reply);
+    }
+
+    async void update_core (string id) {
+        working.add (id);
+        update ();
+        var reply = yield agent.update_core (id);
         done (id, reply);
     }
 

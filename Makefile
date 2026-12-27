@@ -96,12 +96,13 @@ version:
 # The sums are signed only once GitHub attests the release workflow made them
 # from the tag.
 # The key never leaves the keychain for CI.  make sign-release TAG=v0.4.0
+# A core release is signed the same way: TAG=core-1.4
 sign-release:
-	@test -n "$(TAG)" || { echo "make sign-release TAG=vX.Y.Z"; exit 1; }
+	@test -n "$(TAG)" || { echo "make sign-release TAG=vX.Y.Z | core-API.SERIAL"; exit 1; }
 	mkdir -p dist/sign
 	gh release download $(TAG) -R oviron/flint -p SHA256SUMS -D dist/sign --clobber
 	gh attestation verify dist/sign/SHA256SUMS -R oviron/flint \
-		--signer-workflow oviron/flint/.github/workflows/release.yml --source-ref refs/tags/$(TAG)
+		--signer-workflow oviron/flint/.github/workflows/$(if $(filter core-%,$(TAG)),core-release,release).yml --source-ref refs/tags/$(TAG)
 	rm -f dist/sign/SHA256SUMS.sig dist/sign/SHA256SUMS.mldsa65.sig
 	@FLINT_SIGNING_KEY="$$(security find-generic-password -a flint -s 'Flint release signing key' -w 2>/dev/null || security find-generic-password -a flclash-desktop -s 'FlClash release signing key' -w)" \
 		FLINT_MLDSA65_KEY="$$(security find-generic-password -a flint -s 'Flint release ML-DSA-65 signing key' -w)" \

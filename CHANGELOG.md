@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.0] - 2026-12-27
+
+Cores that update on their own.
+
+- All systems: Flint now downloads newer builds of mihomo by itself, without a new version of the app. **Settings › System › Core** shows when one is out and has an **Update** button; `flintctl core update` does the same. This covers the built-in `compat` core too: the update runs in its place, and **Use Built-In** goes back. It takes effect at the next connection; for TUN, Flint asks once to install the helper again.
+- All systems: cores come from releases of their own (`core-1.1` and so on), signed with the same two keys as Flint. Flint takes only a core that fits its version and is not older than the one it was built with, and the helper installer checks that again as administrator.
+- All systems: after an update of Flint, a downloaded core that still fits is kept instead of being downloaded again.
+- All systems: `flintctl core remove LINE` deletes a downloaded core.
+- All systems: the helper is installed again after this update.
+
 ## [0.5.2] - 2026-12-27
 
 mihomo v1.19.36 and interoperability with Xray-core 26.12.22.

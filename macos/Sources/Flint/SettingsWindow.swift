@@ -44,6 +44,7 @@ private final class CoreRow: NSView {
     let id: String
     var onUse: ((String) -> Void)?
     var onRemove: ((String) -> Void)?
+    var onUpdate: ((String) -> Void)?
     private let name = NSTextField(labelWithString: "")
     private let builtInTag = NSBox()
     private let version = WrappingLabel(text: "")
@@ -54,6 +55,7 @@ private final class CoreRow: NSView {
     private let use = NSButton(title: L("Use"), target: nil, action: nil)
     private let remove = NSButton(title: L("Remove"), target: nil, action: nil)
     private let download = NSButton(title: L("Download"), target: nil, action: nil)
+    private let update = NSButton(title: L("Update"), target: nil, action: nil)
 
     init(id: String) {
         self.id = id
@@ -110,11 +112,11 @@ private final class CoreRow: NSView {
         inUse.attributedStringValue = inUseText
         progress.textColor = .secondaryLabelColor
         progress.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        for (button, action) in [(use, #selector(useClicked)), (download, #selector(useClicked)), (remove, #selector(removeClicked))] {
+        for (button, action) in [(use, #selector(useClicked)), (download, #selector(useClicked)), (remove, #selector(removeClicked)), (update, #selector(updateClicked))] {
             button.target = self
             button.action = action
         }
-        let control = NSStackView(views: [inUse, progress, remove, use, download])
+        let control = NSStackView(views: [inUse, progress, remove, use, download, update])
         for view in control.arrangedSubviews { view.setContentHuggingPriority(.required, for: .horizontal) }
         control.orientation = .horizontal
         control.spacing = 8
@@ -156,24 +158,32 @@ private final class CoreRow: NSView {
     /// only until the chosen one is downloaded, so it can still be chosen.
     func show(_ line: CoreLine, inUse used: Bool, chosen: Bool, waiting: Bool) {
         let builtIn = line.builtIn ?? false
-        builtInTag.isHidden = !builtIn
+        // A newer build of the built-in line runs in its place until the
+        // person goes back to the one the app carries.
+        let replaced = line.downloaded ?? false
+        let newer = line.update ?? ""
+        builtInTag.isHidden = !builtIn || replaced
         version.stringValue = line.mihomo.isEmpty ? "" : "mihomo " + line.mihomo
+        if !newer.isEmpty { version.stringValue += " · " + String(format: L("%@ is available"), newer) }
         version.isHidden = line.mihomo.isEmpty
         problem.stringValue = line.error ?? ""
         problem.isHidden = (line.error ?? "").isEmpty
         let downloading = line.state == "downloading"
         let ready = line.state == "ready"
         inUse.isHidden = !used
-        progress.isHidden = used || !downloading
+        progress.isHidden = !downloading
         progress.stringValue = String(format: L("Downloading… %d%%"), Int(((line.progress ?? 0) * 100).rounded(.down)))
         use.isHidden = chosen || !ready
-        remove.isHidden = used || chosen || !ready || builtIn
+        remove.isHidden = !ready || (builtIn ? !replaced : used || chosen)
+        remove.title = builtIn ? L("Use Built-In") : L("Remove")
         download.isHidden = used || ready || downloading
-        for button in [use, remove, download] { button.isEnabled = !waiting }
+        update.isHidden = !ready || newer.isEmpty
+        for button in [use, remove, download, update] { button.isEnabled = !waiting }
     }
 
     @objc private func useClicked() { onUse?(id) }
     @objc private func removeClicked() { onRemove?(id) }
+    @objc private func updateClicked() { onUpdate?(id) }
 }
 
 private final class SettingsTabController: NSTabViewController {
@@ -675,11 +685,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
                 let row = CoreRow(id: line.id)
                 row.onUse = { [weak self] in self?.useCore($0) }
                 row.onRemove = { [weak self] in self?.removeCore($0) }
+                row.onUpdate = { [weak self] in self?.updateCore($0) }
                 return row
             }
             corePanel?.removeFromSuperview()
             let panel = group([stackedRow(WrappingLabel(text: L("Core")),
-                WrappingLabel(text: L("Choose the build of mihomo that runs. Each one comes with this version of Flint and is checked against the release's signature.")), nil)] + coreRows)
+                WrappingLabel(text: L("Choose the build of mihomo that runs. New builds come apart from Flint's own updates; each is checked against its release's signature.")), nil)] + coreRows)
             coreSection.insertArrangedSubview(panel, at: 0)
             panel.widthAnchor.constraint(equalTo: coreSection.widthAnchor).isActive = true
             corePanel = panel
@@ -696,7 +707,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         // The helper's note says more: the next connection alone does not bring the chosen core.
         if status.corePending == true {
             notes.append(L("The tunnel runs the chosen core once the helper is updated."))
-        } else if status.running, let running = status.core?.line, !running.isEmpty, running != cores.active {
+        } else if status.running, let running = status.core, !(running.line ?? "").isEmpty,
+                  running.line != cores.active || cores.lines.contains(where: { $0.id == running.line && !$0.mihomo.isEmpty && $0.mihomo != running.mihomo }) {
             notes.append(L("Takes effect at the next connection."))
         }
         coreNote.stringValue = notes.joined(separator: "\n")
@@ -707,6 +719,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         coreWaiting.insert(line)
         updateCores()
         Model.shared.useCore(line) { [weak self] error in self?.coreReplied(line, error) }
+    }
+
+    private func updateCore(_ line: String) {
+        coreWaiting.insert(line)
+        updateCores()
+        Model.shared.updateCore(line) { [weak self] error in self?.coreReplied(line, error) }
     }
 
     private func removeCore(_ line: String) {

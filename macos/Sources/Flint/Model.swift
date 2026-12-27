@@ -337,7 +337,14 @@ final class Model {
         send("useCore", ["text": line]) { done($0.error) }
     }
 
-    /// Deletes a downloaded core that is not chosen; nil is no error.
+    /// Downloads the newest build of a line; it runs from the next start.
+    /// Nil is no error.
+    func updateCore(_ line: String, then done: @escaping (String?) -> Void) {
+        send("updateCore", ["text": line]) { done($0.error) }
+    }
+
+    /// Deletes a downloaded core that is not chosen, or, for the built-in
+    /// line, goes back to the one the app carries; nil is no error.
     func removeCore(_ line: String, then done: @escaping (String?) -> Void) {
         send("removeCore", ["text": line]) { done($0.error) }
     }
@@ -446,6 +453,10 @@ struct CoreLine: Decodable, Equatable {
     /// "compat", "mainline" or "full".
     var id = ""
     var builtIn: Bool? = nil
+    /// Of the built-in line: a newer build runs in place of the app's own.
+    var downloaded: Bool? = nil
+    /// The mihomo of a newer build that can be downloaded.
+    var update: String? = nil
     /// The version of mihomo it links; "" for a moment at start.
     var mihomo = ""
     /// "ready", "absent" or "downloading".

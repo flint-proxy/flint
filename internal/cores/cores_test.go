@@ -26,17 +26,48 @@ func TestLinesAndVersions(t *testing.T) {
 	if len(lines) != 3 || lines[0] != Compat || lines[1] != Mainline || lines[2] != Full {
 		t.Fatalf("Lines() = %v, want compat, mainline, full", lines)
 	}
+	own := Own()
+	if own.API < 1 || len(own.Mihomo) != len(lines) {
+		t.Fatalf("release.json = %+v", own)
+	}
 	for _, line := range lines[1:] {
-		if v := mihomoOf(line); !strings.HasPrefix(v, "v1.") {
-			t.Errorf("mihomoOf(%s) = %q", line, v)
+		if v := pinned(t, line); own.Mihomo[line] != v {
+			t.Errorf("release.json says %q for %s, its module file %q: run scripts/cores.sh tidy", own.Mihomo[line], line, v)
 		}
 	}
-	if v := mihomoOf(Full); !strings.Contains(v, "-full.") {
+	if v := own.Mihomo[Compat]; !strings.Contains(v, "-compat.") {
+		t.Errorf("the compat line pins %q, not a compat release of the fork", v)
+	}
+	if v := own.Mihomo[Full]; !strings.Contains(v, "-full.") {
 		t.Errorf("the full line pins %q, not a full release of the fork", v)
 	}
-	if v := mihomoOf(Mainline); strings.Contains(v, "-") {
+	if v := own.Mihomo[Mainline]; strings.Contains(v, "-") {
 		t.Errorf("the mainline pins %q, not an upstream release", v)
 	}
+}
+
+// pinned is the mihomo a line's module file names: its replace, else its
+// require.
+func pinned(t *testing.T, line string) string {
+	t.Helper()
+	b, err := lineFiles.ReadFile("lines/" + line + ".mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	required, replaced := "", ""
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Fields(strings.TrimPrefix(l, "require "))
+		switch {
+		case len(f) == 5 && f[0] == "replace" && f[1] == mihomoModule:
+			replaced = f[4]
+		case len(f) == 2 && f[0] == mihomoModule:
+			required = f[1]
+		}
+	}
+	if replaced != "" {
+		return replaced
+	}
+	return required
 }
 
 func TestLineOf(t *testing.T) {
@@ -51,71 +82,125 @@ func TestLineOf(t *testing.T) {
 	}
 }
 
-func TestAsset(t *testing.T) {
-	for _, c := range []struct{ goos, goarch, want string }{
-		{"darwin", "arm64", "Flint-1.2.3-core-full-macos-arm64.gz"},
-		{"windows", "amd64", "Flint-1.2.3-core-full-windows-x64.gz"},
-		{"linux", "arm64", "Flint-1.2.3-core-full-linux-arm64.gz"},
-	} {
-		if got := Asset("1.2.3", Full, c.goos, c.goarch); got != c.want {
-			t.Errorf("Asset(%s/%s) = %s, want %s", c.goos, c.goarch, got, c.want)
+func TestNames(t *testing.T) {
+	for s, want := range map[string]bool{"1.0": true, "1.12": true, "0.1": false, "1": false, "1.2.3": false, "1.02": false, "1.-2": false, "+1.2": false, "": false} {
+		if _, ok := parseID(s); ok != want {
+			t.Errorf("parseID(%q) = %v", s, ok)
+		}
+	}
+	id := ID{API: 1, Serial: 4}
+	name := Asset(id, Full, "v1.19.36-full.2", "darwin", "arm64")
+	if name != "Flint-core-1.4-full-v1.19.36-full.2-macos-arm64.gz" {
+		t.Fatalf("Asset = %s", name)
+	}
+	sums := []byte("aa  Flint-1.2.3-core-full-macos-arm64.gz\nbb  " + name + "\n")
+	f, err := findFile(sums, Full, "darwin", "arm64")
+	if err != nil || f.id != id || f.mihomo != "v1.19.36-full.2" || f.name != name {
+		t.Fatalf("findFile = %+v, %v", f, err)
+	}
+	for _, c := range [][3]string{{Compat, "darwin", "arm64"}, {Full, "linux", "arm64"}} {
+		if f, err := findFile(sums, c[0], c[1], c[2]); err == nil {
+			t.Errorf("findFile(%v) = %+v", c, f)
 		}
 	}
 }
 
-// release is a signed release with one core, served over HTTP.
-type testRelease struct {
-	keys   update.Keys
-	files  map[string][]byte
-	server *httptest.Server
+func TestTakes(t *testing.T) {
+	own := Release{ID: ID{API: 2, Serial: 5}}
+	for id, want := range map[ID]bool{{2, 5}: true, {2, 9}: true, {2, 4}: false, {1, 9}: false, {3, 9}: false} {
+		if own.takes(id) != want {
+			t.Errorf("takes(%v) = %v", id, !want)
+		}
+	}
 }
 
-func newRelease(t *testing.T, version, line, program string, sign bool) *testRelease {
+// testServer serves core releases signed with keys of its own.
+type testServer struct {
+	keys  update.Keys
+	priv  ed25519.PrivateKey
+	pq    *mldsa.PrivateKey
+	url   string
+	files map[string][]byte // by "<id>/<name>"
+	pre   map[string]bool
+}
+
+func newServer(t *testing.T) *testServer {
 	t.Helper()
 	pub, priv, err := ed25519.GenerateKey(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pqKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	pq, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		t.Fatal(err)
 	}
-	var packed bytes.Buffer
-	zw := gzip.NewWriter(&packed)
-	zw.Write([]byte(program))
-	zw.Close()
-	name := Asset(version, line, runtime.GOOS, runtime.GOARCH)
-	sum := sha256.Sum256(packed.Bytes())
-	sums := []byte(hex.EncodeToString(sum[:]) + "  " + name + "\n")
-	r := &testRelease{
-		keys:  update.Keys{Ed25519: pub, MLDSA65: pqKey.PublicKey()},
-		files: map[string][]byte{name: packed.Bytes(), sumsName: sums},
-	}
-	if sign {
-		r.files[sigName] = []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(priv, sums)))
-		pqSig, err := pqKey.Sign(nil, sums, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		r.files[pqSigName] = []byte(base64.StdEncoding.EncodeToString(pqSig))
-	}
-	r.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.URL.Path == "/repos/"+update.Repo+"/releases/tags/v"+version {
-			var assets []map[string]any
-			for n, b := range r.files {
-				assets = append(assets, map[string]any{"name": n, "browser_download_url": r.server.URL + "/files/" + n, "size": len(b)})
+	s := &testServer{keys: update.Keys{Ed25519: pub, MLDSA65: pq.PublicKey()}, priv: priv, pq: pq, files: map[string][]byte{}, pre: map[string]bool{}}
+	repo := "/repos/" + update.Repo
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if prefix, ok := strings.CutPrefix(req.URL.Path, repo+"/git/matching-refs/tags/core-"); ok {
+			refs := []map[string]string{}
+			for id := range s.pre {
+				if strings.HasPrefix(id, prefix) {
+					refs = append(refs, map[string]string{"ref": "refs/tags/core-" + id})
+				}
 			}
-			json.NewEncoder(w).Encode(map[string]any{"assets": assets})
+			json.NewEncoder(w).Encode(refs)
 			return
 		}
-		if b, ok := r.files[strings.TrimPrefix(req.URL.Path, "/files/")]; ok {
+		if id, ok := strings.CutPrefix(req.URL.Path, repo+"/releases/tags/core-"); ok {
+			assets := []map[string]any{}
+			for n, b := range s.files {
+				if name, ok := strings.CutPrefix(n, id+"/"); ok {
+					assets = append(assets, map[string]any{"name": name, "browser_download_url": s.url + "/files/" + n, "size": len(b)})
+				}
+			}
+			if len(assets) == 0 {
+				http.NotFound(w, req)
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"assets": assets, "prerelease": s.pre[id]})
+			return
+		}
+		if b, ok := s.files[strings.TrimPrefix(req.URL.Path, "/files/")]; ok {
 			w.Write(b)
 			return
 		}
 		http.NotFound(w, req)
 	}))
-	t.Cleanup(r.server.Close)
-	return r
+	t.Cleanup(srv.Close)
+	s.url = srv.URL
+	return s
+}
+
+// add publishes a release with the given cores; says is what each program
+// says of itself, its name in the release comes from line and mihomo.
+func (s *testServer) add(t *testing.T, id ID, sign bool, cores ...Info) {
+	t.Helper()
+	sums := ""
+	for _, info := range cores {
+		var packed bytes.Buffer
+		zw := gzip.NewWriter(&packed)
+		zw.Write([]byte(script(info)))
+		zw.Close()
+		name := Asset(id, info.Line, info.Mihomo, runtime.GOOS, runtime.GOARCH)
+		sum := sha256.Sum256(packed.Bytes())
+		sums += hex.EncodeToString(sum[:]) + "  " + name + "\n"
+		s.files[id.String()+"/"+name] = packed.Bytes()
+	}
+	s.pre[id.String()] = false
+	s.files[id.String()+"/"+sumsName] = []byte(sums)
+	if sign {
+		pqSig, err := s.pq.Sign(nil, []byte(sums), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.files[id.String()+"/"+sigName] = []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(s.priv, []byte(sums))))
+		s.files[id.String()+"/"+pqSigName] = []byte(base64.StdEncoding.EncodeToString(pqSig))
+	}
+}
+
+func core(id ID, line, mihomo string) Info {
+	return Info{Build: "core-" + id.String(), API: id.API, Serial: id.Serial, Line: line, Mihomo: mihomo}
 }
 
 func script(info Info) string {
@@ -123,102 +208,167 @@ func script(info Info) string {
 	return "#!/bin/sh\necho '" + string(b) + "'\n"
 }
 
-func newManager(t *testing.T, r *testRelease, version string) *Manager {
+// newManager is the manager of an app built at serial 3 of API 1.
+func newManager(t *testing.T, s *testServer) *Manager {
 	t.Helper()
-	dir := t.TempDir()
-	builtIn := filepath.Join(dir, "builtin-core")
-	if err := os.WriteFile(builtIn, []byte(script(Info{Build: version, Line: Compat, Mihomo: "v1.19.35-compat.2"})), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	m := &Manager{Dir: filepath.Join(dir, "cores"), Version: version, Release: true, BuiltInPath: builtIn}
-	if r != nil {
-		m.api, m.keys = r.server.URL, r.keys
-	}
-	return m
-}
-
-func TestSelectDownloadsChecksAndRuns(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the test core is a shell script")
 	}
-	r := newRelease(t, "1.2.3", Full, script(Info{Build: "1.2.3", Line: Full, Mihomo: "v1.19.35-full.1"}), true)
-	m := newManager(t, r, "1.2.3")
-	m.Start()
-	if got := m.Path(); got != m.BuiltInPath {
-		t.Fatalf("Path before a choice = %s, want the built-in core", got)
-	}
-	if err := m.Select(context.Background(), Full); err != nil {
+	dir := t.TempDir()
+	builtIn := filepath.Join(dir, "builtin-core")
+	if err := os.WriteFile(builtIn, []byte(script(core(ID{1, 3}, Compat, "v3-compat.1"))), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := m.Path(), filepath.Join(m.Dir, "1.2.3", Full, "flint-core"); got != want {
-		t.Fatalf("Path = %s, want %s", got, want)
+	own := Release{ID: ID{1, 3}, Mihomo: map[string]string{Compat: "v3-compat.1", Mainline: "v3", Full: "v3-full.1"}}
+	m := &Manager{Dir: filepath.Join(dir, "cores"), Version: "1.2.3", Release: true, BuiltInPath: builtIn,
+		own: &own, api: s.url, keys: s.keys}
+	m.ReadBuiltIn()
+	return m
+}
+
+func lineIn(m *Manager, id string) Line {
+	for _, l := range m.State().Lines {
+		if l.ID == id {
+			return l
+		}
 	}
-	if dir, line := m.HelperCore(); line != Full || dir == "" {
-		t.Fatalf("HelperCore = %q, %q", dir, line)
+	return Line{}
+}
+
+func TestUpdateOfTheBuiltInLine(t *testing.T) {
+	s := newServer(t)
+	m := newManager(t, s)
+	ctx := context.Background()
+	if err := m.Check(ctx); err != nil {
+		t.Fatalf("Check with no release: %v", err)
 	}
-	program, err := verify(filepath.Join(m.Dir, "1.2.3", Full), r.keys, "1.2.3", Full, runtime.GOOS, runtime.GOARCH)
-	if err != nil || !strings.Contains(string(program), `"line":"full"`) {
-		t.Fatalf("the kept folder does not check again: %v", err)
+	s.add(t, ID{1, 3}, true, core(ID{1, 3}, Compat, "v3-compat.1"))
+	if fetched, err := m.Update(ctx, Compat); fetched || err != nil {
+		t.Fatalf("the app's own release is an update: %v, %v", fetched, err)
 	}
-	st := m.State()
-	if st.Selected != Full || st.Active != Full {
-		t.Fatalf("State = %+v", st)
-	}
-	if m.Expected() == "" {
-		t.Fatal("Expected is empty")
-	}
-	// The choice is the file's: another process sees it.
-	other := &Manager{Dir: m.Dir, Version: "1.2.3", Release: true, BuiltInPath: m.BuiltInPath}
-	if other.Selected() != Full {
-		t.Fatal("the choice is not on disk")
-	}
-	if err := m.Remove(Full); err == nil {
-		t.Fatal("the chosen core was removed")
-	}
-	if err := m.Select(context.Background(), Compat); err != nil {
+	// Of another API, not signed yet, a pre-release: not offered.
+	s.add(t, ID{1, 4}, true, core(ID{1, 4}, Compat, "v4-compat.1"))
+	s.add(t, ID{1, 5}, false, core(ID{1, 5}, Compat, "v5-compat.1"))
+	s.add(t, ID{1, 6}, true, core(ID{1, 6}, Compat, "v6-compat.1"))
+	s.pre["1.6"] = true
+	s.pre["1.7"] = false // a tag whose release is not out
+	s.add(t, ID{2, 9}, true, core(ID{2, 9}, Compat, "v9-compat.1"))
+	if err := m.Check(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Remove(Full); err != nil {
-		t.Fatal(err)
+	if l := lineIn(m, Compat); l.Update != "v4-compat.1" || l.Mihomo != "v3-compat.1" || l.Downloaded {
+		t.Fatalf("line = %+v", l)
 	}
 	if m.Path() != m.BuiltInPath {
-		t.Fatal("Path does not fall back to the built-in core")
+		t.Fatal("an update runs before it was asked for")
+	}
+	if fetched, err := m.Update(ctx, Compat); !fetched || err != nil {
+		t.Fatalf("Update = %v, %v", fetched, err)
+	}
+	want := filepath.Join(m.Dir, "1.4", Compat)
+	if got := m.Path(); got != filepath.Join(want, "flint-core") {
+		t.Fatalf("Path = %s", got)
+	}
+	if dir, line := m.HelperCore(); dir != want || line != Compat {
+		t.Fatalf("HelperCore = %s, %s", dir, line)
+	}
+	if l := lineIn(m, Compat); l.Update != "" || l.Mihomo != "v4-compat.1" || !l.Downloaded || l.State != "ready" {
+		t.Fatalf("line = %+v", l)
+	}
+	// A newer one takes its place on disk.
+	s.add(t, ID{1, 8}, true, core(ID{1, 8}, Compat, "v8-compat.1"))
+	if fetched, err := m.Update(ctx, Compat); !fetched || err != nil {
+		t.Fatalf("Update = %v, %v", fetched, err)
+	}
+	if _, err := os.Stat(filepath.Join(m.Dir, "1.4")); !os.IsNotExist(err) {
+		t.Fatal("the replaced build is still there")
+	}
+	// Back to the core the app carries.
+	m.Running = func() string { return Compat }
+	if m.Remove(Compat) == nil {
+		t.Fatal("removed while it runs")
+	}
+	m.Running = nil
+	if err := m.Remove(Compat); err != nil {
+		t.Fatal(err)
+	}
+	if m.Path() != m.BuiltInPath || m.Remove(Compat) == nil {
+		t.Fatal("the built-in core is not back")
+	}
+}
+
+func TestSelectAndUpdateOfTheApp(t *testing.T) {
+	s := newServer(t)
+	m := newManager(t, s)
+	ctx := context.Background()
+	s.add(t, ID{1, 4}, true, core(ID{1, 4}, Compat, "v4-compat.1"), core(ID{1, 4}, Full, "v4-full.1"), core(ID{1, 4}, Mainline, "v3"))
+	if err := m.Select(ctx, Full); err != nil {
+		t.Fatal(err)
+	}
+	if st := m.State(); st.Selected != Full || st.Active != Full || !strings.HasPrefix(m.Path(), m.Dir) || m.Expected() == "" {
+		t.Fatalf("State = %+v", st)
+	}
+	if m.Remove(Full) == nil {
+		t.Fatal("the chosen core was removed")
+	}
+	// A release that did not change the line is no update of it.
+	s.add(t, ID{1, 5}, true, core(ID{1, 5}, Full, "v4-full.1"), core(ID{1, 5}, Compat, "v5-compat.1"))
+	if err := m.Check(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if l := lineIn(m, Full); l.Update != "" {
+		t.Fatalf("line = %+v", l)
+	}
+	// The next version of the app keeps a core that is not older than it.
+	later := func(id ID) *Manager {
+		own := *m.own
+		own.ID = id
+		n := &Manager{Dir: m.Dir, Version: "1.2.4", Release: true, BuiltInPath: m.BuiltInPath, own: &own, api: s.url, keys: s.keys}
+		n.init()
+		n.clean()
+		return n
+	}
+	if n := later(ID{1, 4}); !n.ready(Full) || n.Selected() != Full {
+		t.Fatal("a core that fits was dropped")
+	}
+	if n := later(ID{1, 5}); n.ready(Full) || n.Path() != n.BuiltInPath {
+		t.Fatal("a core older than the app runs")
 	}
 }
 
 func TestDownloadRefuses(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the test core is a shell script")
-	}
+	id := ID{1, 4}
 	for name, c := range map[string]struct {
 		sign    bool
 		info    Info
 		tamper  bool
-		release bool
+		hand    bool
+		line    string
 		wantErr string
 	}{
-		"unsigned":     {sign: false, info: Info{Build: "1.2.3", Line: Full}, release: true, wantErr: "not signed"},
-		"other build":  {sign: true, info: Info{Build: "1.2.2", Line: Full}, release: true, wantErr: "not full of 1.2.3"},
-		"other line":   {sign: true, info: Info{Build: "1.2.3", Line: Mainline}, release: true, wantErr: "not full of 1.2.3"},
-		"tampered":     {sign: true, info: Info{Build: "1.2.3", Line: Full}, tamper: true, release: true, wantErr: "not the one the release signed"},
-		"hand-built":   {sign: true, info: Info{Build: "1.2.3", Line: Full}, release: false, wantErr: "built by hand"},
-		"unknown line": {sign: true, info: Info{Build: "1.2.3", Line: "nope"}, release: true, wantErr: "no core"},
+		"unsigned":     {info: core(id, Full, "v4"), wantErr: "no full core"},
+		"other serial": {sign: true, info: core(ID{1, 5}, Full, "v4"), wantErr: "not full 1.4"},
+		"other API":    {sign: true, info: core(ID{2, 4}, Full, "v4"), wantErr: "not full 1.4"},
+		"tampered":     {sign: true, info: core(id, Full, "v4"), tamper: true, wantErr: "not the one the release signed"},
+		"hand-built":   {sign: true, info: core(id, Full, "v4"), hand: true, wantErr: "built by hand"},
+		"unknown line": {sign: true, info: core(id, Full, "v4"), line: "nope", wantErr: "no core"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			line := Full
-			if name == "unknown line" {
-				line = "nope"
-			}
-			r := newRelease(t, "1.2.3", Full, script(c.info), c.sign)
+			s := newServer(t)
+			m := newManager(t, s)
+			s.add(t, id, c.sign, c.info)
 			if c.tamper {
-				for n := range r.files {
+				for n := range s.files {
 					if strings.HasSuffix(n, ".gz") {
-						r.files[n] = append(r.files[n], 0)
+						s.files[n] = append(s.files[n], 0)
 					}
 				}
 			}
-			m := newManager(t, r, "1.2.3")
-			m.Release = c.release
+			m.Release = !c.hand
+			line := c.line
+			if line == "" {
+				line = Full
+			}
 			err := m.Select(context.Background(), line)
 			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
 				t.Fatalf("Select = %v, want an error with %q", err, c.wantErr)
@@ -230,28 +380,41 @@ func TestDownloadRefuses(t *testing.T) {
 	}
 }
 
-func TestVerifyNeedsBothSignatures(t *testing.T) {
-	r := newRelease(t, "1.2.3", Full, "program", true)
+func TestVerify(t *testing.T) {
+	s := newServer(t)
+	s.add(t, ID{1, 4}, true, core(ID{1, 4}, Full, "v4"))
 	dir := t.TempDir()
-	for n, b := range r.files {
-		target := n
+	for n, b := range s.files {
+		target := strings.TrimPrefix(n, "1.4/")
 		if strings.HasSuffix(n, ".gz") {
 			target = gzName
 		}
 		os.WriteFile(filepath.Join(dir, target), b, 0o600)
 	}
-	if _, err := verify(dir, r.keys, "1.2.3", Full, runtime.GOOS, runtime.GOARCH); err != nil {
-		t.Fatalf("a signed core does not check: %v", err)
+	check := func(own ID, line string) error {
+		_, err := verify(dir, s.keys, Release{ID: own}, line, runtime.GOOS, runtime.GOARCH)
+		return err
 	}
-	if _, err := verify(dir, r.keys, "1.2.4", Full, runtime.GOOS, runtime.GOARCH); err == nil {
-		t.Fatal("a core of another version checks")
+	for _, own := range []ID{{1, 4}, {1, 2}} {
+		if err := check(own, Full); err != nil {
+			t.Fatalf("a signed core does not check for %v: %v", own, err)
+		}
+	}
+	if check(ID{1, 5}, Full) == nil {
+		t.Fatal("a core older than the build checks")
+	}
+	if check(ID{2, 1}, Full) == nil {
+		t.Fatal("a core of another API checks")
+	}
+	if check(ID{1, 4}, Compat) == nil {
+		t.Fatal("a core of another line checks")
 	}
 	os.WriteFile(filepath.Join(dir, pqSigName), []byte("\n"), 0o600)
-	if _, err := verify(dir, r.keys, "1.2.3", Full, runtime.GOOS, runtime.GOARCH); err == nil {
+	if check(ID{1, 4}, Full) == nil {
 		t.Fatal("a core with an empty ML-DSA-65 signature checks")
 	}
 	os.Remove(filepath.Join(dir, pqSigName))
-	if _, err := verify(dir, r.keys, "1.2.3", Full, runtime.GOOS, runtime.GOARCH); err == nil {
+	if check(ID{1, 4}, Full) == nil {
 		t.Fatal("a core without the ML-DSA-65 signature checks")
 	}
 }

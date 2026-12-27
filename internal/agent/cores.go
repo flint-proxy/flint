@@ -28,6 +28,7 @@ func (a *Agent) StartCores(dir string) {
 		Proxy:       a.LocalProxy,
 	}
 	m.Changed = a.Changed
+	m.Auto = func() bool { return a.Updater == nil || a.Updater.State().Auto }
 	// The helper's core is compared with the chosen one in the status.
 	m.Settled = func() {
 		if a.Model != nil {

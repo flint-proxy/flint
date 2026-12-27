@@ -39,7 +39,7 @@ public sealed class SettingsPage : IPage
     readonly List<CoreRow> cores = new();
     // What the rows were made for: they are made again when it changes.
     string coresShape = "";
-    // The lines a useCore or removeCore waits on: their buttons wait too.
+    // The lines a useCore, updateCore or removeCore waits on: their buttons wait too.
     readonly HashSet<string> coreAsking = new();
     bool settingConsent, clearingTelemetry;
     bool filling, fillingTabs, recording, built, saying, removing;
@@ -398,7 +398,8 @@ public sealed class SettingsPage : IPage
         public FrameworkElement View = null!;
         public TextBlock Title = null!, Version = null!, Problem = null!, State = null!;
         public FrameworkElement Check = null!;
-        public Button Use = null!, Remove = null!, Download = null!;
+        public FrameworkElement? BuiltIn;
+        public Button Use = null!, Remove = null!, Download = null!, Update = null!;
     }
 
     FrameworkElement MakeCores()
@@ -409,7 +410,7 @@ public sealed class SettingsPage : IPage
         coreNote = Ui.Text("", 12, null, Ui.Secondary, wrap: true);
         coreNoteRow = new Border { Padding = new Thickness(16, 12, 16, 12), Child = coreNote };
         coreGroup = Group(
-            StackedRow(L.T("Core"), L.T("Choose the build of mihomo that runs. Each one comes with this version of Flint and is checked against the release's signature.")),
+            StackedRow(L.T("Core"), L.T("Choose the build of mihomo that runs. New builds come apart from Flint's own updates; each is checked against its release's signature.")),
             coreRows);
         return coreGroup;
     }
@@ -442,7 +443,7 @@ public sealed class SettingsPage : IPage
         var title = CoreTitle(line.Id);
         var r = new CoreRow { Id = line.Id, Title = Ui.Text(title, 14) };
         var head = Ui.Row(8, r.Title);
-        if (line.BuiltIn) Ui.Add(head, Plate(L.T("Built in")), 8);
+        if (line.BuiltIn) Ui.Add(head, r.BuiltIn = Plate(L.T("Built in")), 8);
         r.Version = Ui.Text("", 12, null, Ui.Secondary);
         // A failed download reads like a subscription that did not refresh.
         r.Problem = Ui.Text("", 12, null, Ui.Brush(Tint.Orange), wrap: true);
@@ -456,14 +457,16 @@ public sealed class SettingsPage : IPage
         // buttons, so one that is not downloaded never looks chosen.
         r.Check = Ui.Glyph("\uEC61", 16, Ui.B("AccentText"));
         r.State = Ui.Text("", 12, null, Ui.Secondary);
-        r.Remove = new Button { Content = L.T("Remove") };
+        r.Remove = new Button { Content = line.BuiltIn ? L.T("Use Built-In") : L.T("Remove") };
+        r.Update = new Button { Content = L.T("Update") };
         r.Use = new Button { Content = L.T("Use") };
         r.Download = new Button { Content = L.T("Download") };
-        foreach (var b in new[] { r.Remove, r.Use, r.Download }) AutomationProperties.SetHelpText(b, title);
+        foreach (var b in new[] { r.Remove, r.Use, r.Download, r.Update }) AutomationProperties.SetHelpText(b, title);
         r.Use.Click += (_, _) => UseCore(line.Id);
         r.Download.Click += (_, _) => UseCore(line.Id);
         r.Remove.Click += (_, _) => RemoveCore(line.Id);
-        var actions = Ui.Row(8, r.Check, r.State, r.Remove, r.Use, r.Download);
+        r.Update.Click += (_, _) => UpdateCore(line.Id);
+        var actions = Ui.Row(8, r.Check, r.State, r.Remove, r.Use, r.Download, r.Update);
         actions.VerticalAlignment = VerticalAlignment.Center;
 
         var grid = Ui.Columns(-1, Ui.Auto);
@@ -505,7 +508,7 @@ public sealed class SettingsPage : IPage
         // In the tunnel the next connection takes the chosen core only once
         // the helper is updated, so that is the one note then.
         if (st.CorePending) notes.Add(L.T("The tunnel runs the chosen core once the helper is updated."));
-        else if (st.Running && st.Core is { Line.Length: > 0 } running && running.Line != c.Active) notes.Add(L.T("Takes effect at the next connection."));
+        else if (st.Running && st.Core is { Line.Length: > 0 } running && (running.Line != c.Active || c.Lines.Any(l => l.Id == running.Line && l.Mihomo.Length > 0 && l.Mihomo != running.Mihomo))) notes.Add(L.T("Takes effect at the next connection."));
         coreNote.Text = string.Join("\n", notes);
         var shown = notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         coreNoteRow.Visibility = shown;
@@ -521,7 +524,11 @@ public sealed class SettingsPage : IPage
         bool ready = line.State == "ready";
         bool asking = coreAsking.Contains(line.Id);
         r.Title.FontWeight = inUse ? Ui.Semibold : FontWeights.Normal;
-        r.Version.Text = line.Mihomo.Length > 0 ? "mihomo " + line.Mihomo : "";
+        r.Version.Text = (line.Mihomo.Length > 0 ? "mihomo " + line.Mihomo : "")
+            + (line.Update.Length > 0 ? " · " + L.F("%@ is available", line.Update) : "");
+        // A newer build of the built-in line runs in its place until the
+        // person goes back to the one the app carries.
+        if (r.BuiltIn != null) r.BuiltIn.Visibility = line.Downloaded ? Visibility.Collapsed : Visibility.Visible;
         r.Version.Visibility = line.Mihomo.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         r.Problem.Text = line.Error;
         r.Problem.Visibility = line.Error.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -534,9 +541,10 @@ public sealed class SettingsPage : IPage
         // downloaded, so it can still be chosen.
         bool chosen = line.Id == c.Selected;
         r.Use.Visibility = ready && !chosen ? Visibility.Visible : Visibility.Collapsed;
-        r.Remove.Visibility = ready && !inUse && !chosen && !line.BuiltIn ? Visibility.Visible : Visibility.Collapsed;
+        r.Remove.Visibility = ready && (line.BuiltIn ? line.Downloaded : !inUse && !chosen) ? Visibility.Visible : Visibility.Collapsed;
         r.Download.Visibility = line.State == "absent" ? Visibility.Visible : Visibility.Collapsed;
-        r.Use.IsEnabled = r.Remove.IsEnabled = r.Download.IsEnabled = !asking;
+        r.Update.Visibility = ready && line.Update.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        r.Use.IsEnabled = r.Remove.IsEnabled = r.Download.IsEnabled = r.Update.IsEnabled = !asking;
     }
 
     async void UseCore(string id)
@@ -544,6 +552,16 @@ public sealed class SettingsPage : IPage
         if (!coreAsking.Add(id)) return;
         Update(false);
         var reply = await A.UseCore(id);
+        coreAsking.Remove(id);
+        Update(false);
+        if (!string.IsNullOrEmpty(reply.Error)) await Ui.Say(L.T("The core was not changed"), reply.Error!);
+    }
+
+    async void UpdateCore(string id)
+    {
+        if (!coreAsking.Add(id)) return;
+        Update(false);
+        var reply = await A.UpdateCore(id);
         coreAsking.Remove(id);
         Update(false);
         if (!string.IsNullOrEmpty(reply.Error)) await Ui.Say(L.T("The core was not changed"), reply.Error!);

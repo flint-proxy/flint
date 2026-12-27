@@ -48,7 +48,8 @@ type Message struct {
 	//   removeHelper          asks the system to remove the helper; replied to
 	//   hotKey {hotKey}       the shortcut that connects; replied to
 	//   login {on}            start with the system; replied to
-	//   checkUpdate           look for a newer release; replied to
+	//   checkUpdate           look for a newer release and newer cores;
+	//                         replied to
 	//   autoUpdate {on}       look once a day, or not
 	//   installUpdate         fetch the newer release and install it; replied to
 	//   consent {crashes, stats}
@@ -65,8 +66,10 @@ type Message struct {
 	//   useCore {text}        chooses the core of that line, downloading it
 	//                         first if needed; it runs from the next start;
 	//                         replied to
-	//   removeCore {text}     deletes a downloaded core that is not chosen;
-	//                         replied to
+	//   updateCore {text}     downloads the newest build of that line; it
+	//                         runs from the next start; replied to
+	//   removeCore {text}     deletes a downloaded core that is not chosen, or
+	//                         goes back to the built-in one; replied to
 	//   quit
 	Action  string          `json:"action"`
 	Server  string          `json:"server,omitempty"`
@@ -84,8 +87,8 @@ type Message struct {
 	// out stays as it is.
 	Crashes *bool `json:"crashes,omitempty"`
 	Stats   *bool `json:"stats,omitempty"`
-	// Text, with report, is the person's message; with useCore and
-	// removeCore, the line of the core.
+	// Text, with report, is the person's message; with useCore,
+	// updateCore and removeCore, the line of the core.
 	Text string `json:"text,omitempty"`
 }
 
@@ -670,6 +673,9 @@ func (a *Agent) handle(c *client, m Message) {
 		}
 		go func() {
 			if m.Action == "checkUpdate" {
+				if a.Cores != nil {
+					go func() { _ = a.Cores.Check(context.Background()) }()
+				}
 				errReply(a.Updater.Check(context.Background()))
 			} else {
 				errReply(a.Updater.Install(context.Background()))
@@ -684,14 +690,18 @@ func (a *Agent) handle(c *client, m Message) {
 			return
 		}
 		a.telemetry(m, errReply)
-	case "useCore", "removeCore":
+	case "useCore", "updateCore", "removeCore":
 		if refused(a.Cores != nil) {
 			return
 		}
 		go func() {
-			if m.Action == "useCore" {
+			switch m.Action {
+			case "useCore":
 				errReply(a.Cores.Select(context.Background(), m.Text))
-			} else {
+			case "updateCore":
+				_, err := a.Cores.Update(context.Background(), m.Text)
+				errReply(err)
+			default:
 				errReply(a.Cores.Remove(m.Text))
 			}
 		}()

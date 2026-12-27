@@ -1,8 +1,8 @@
 # Privacy
 
 Flint sends no crash reports and no usage statistics unless you agree to it.
-(Checking for updates is separate: it asks GitHub for the latest release and
-has its own switch.) Two kinds of data can be sent, and each has its own switch in
+(Checking for updates is separate: it asks GitHub for the latest release of
+Flint and of its cores, and has its own switch.) Two kinds of data can be sent, and each has its own switch in
 **Settings › System › Reports and statistics**. Flint asks about them once,
 the first time the window opens. Closing the question without an answer is
 not an answer: Flint asks again the next time the window opens, and sends

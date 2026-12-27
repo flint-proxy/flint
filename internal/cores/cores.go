@@ -1,14 +1,16 @@
 // Package cores lets the person choose which build of mihomo runs.
 //
-// The app carries one core, the built-in line go.mod pins (compat). Every
-// release also publishes the other lines (internal/cores/lines/*.mod) for
-// each system, gzipped, under the release's signed SHA256SUMS. A core
-// speaks Flint's frames, which may change from one release to the next, so
-// a core is taken only from the release of the app's own version, and is
-// downloaded again after the app is updated. A copy built by hand follows no
-// release and runs the built-in core.
+// The app carries one core, the built-in line go.mod pins (compat). Newer
+// builds of it and the other lines (internal/cores/lines/*.mod) come from
+// core releases, which are apart from the app's: tag core-API.SERIAL of this
+// repository, one gzipped file for each line and system, listed in the
+// release's signed SHA256SUMS. API names the frames and the config the app
+// and a core speak, so the app takes any core of its own API; SERIAL grows
+// with each change of the cores, and the app takes none older than the one
+// it was built with, so that nothing signed long ago can be put back. A copy
+// built by hand follows no release and runs the built-in core.
 //
-// A downloaded core lives in <data>/cores/<version>/<line>/: the gzipped
+// A downloaded core lives in <data>/cores/<api>.<serial>/<line>/: the gzipped
 // file as the release has it with the signed sums beside it (what the
 // helper installer checks again as root), and the unpacked program the app
 // runs for the proxy modes. The tunnel runs the core installed with the
@@ -26,6 +28,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
+	"math/rand/v2"
 	"net/http"
 	neturl "net/url"
 	"os"
@@ -33,6 +37,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -54,7 +59,7 @@ const BuiltIn = Compat
 // Unknown is what Running says when a core runs that is not known yet.
 const Unknown = "?"
 
-//go:embed lines/*.mod
+//go:embed lines/*.mod lines/release.json
 var lineFiles embed.FS
 
 // Line is one core the person may choose.
@@ -62,8 +67,13 @@ type Line struct {
 	ID string `json:"id"`
 	// BuiltIn: the app carries it; it needs no download.
 	BuiltIn bool `json:"builtIn,omitempty"`
+	// Downloaded, of the built-in line: a newer build of it is here and
+	// runs in place of the one the app carries.
+	Downloaded bool `json:"downloaded,omitempty"`
 	// Mihomo is the version of mihomo it links.
 	Mihomo string `json:"mihomo"`
+	// Update is the mihomo of a newer build that can be downloaded.
+	Update string `json:"update,omitempty"`
 	// State is "ready", "absent" (not downloaded) or "downloading".
 	State string `json:"state"`
 	// Progress, while downloading, from 0 to 1.
@@ -92,7 +102,7 @@ type Manager struct {
 	// Dir is where the cores and the choice are kept: <data>/cores.
 	Dir string
 	// Version is the version of the app; Release says it came from the
-	// release workflow and has a release to download from.
+	// release workflow and may download cores.
 	Version string
 	Release bool
 	// BuiltInPath is the core beside the app.
@@ -102,6 +112,8 @@ type Manager struct {
 	// Changed is told when the state changes, the progress of a download
 	// too; Settled only when a choice or a core on disk did.
 	Changed, Settled func()
+	// Auto, when set, says whether to look for newer cores once a day.
+	Auto func() bool
 	// Running, when set, says which line the core that runs now is, ""
 	// when none runs: that core is not removed.
 	Running func() string
@@ -111,6 +123,9 @@ type Manager struct {
 	keys update.Keys
 	// goos and goarch name the system the cores are for.
 	goos, goarch string
+	// own is the core release this app was built with; Own unless a test
+	// says otherwise.
+	own *Release
 
 	once    sync.Once
 	mu      sync.Mutex
@@ -120,6 +135,8 @@ type Manager struct {
 	choices     int
 	downloading map[string]*Line
 	errs        map[string]string
+	// offered is the newest core release found, nil until one is.
+	offered *offer
 	// hashes caches the SHA-256 of a core file by path, size and time.
 	hashes map[string]fileHash
 }
@@ -143,6 +160,10 @@ func (m *Manager) setup() {
 	if m.keys.Ed25519 == nil {
 		m.keys = update.ProjectKeys()
 	}
+	if m.own == nil {
+		own := Own()
+		m.own = &own
+	}
 	m.goos = cmp.Or(m.goos, runtime.GOOS)
 	m.goarch = cmp.Or(m.goarch, runtime.GOARCH)
 	if m.downloading == nil {
@@ -152,28 +173,55 @@ func (m *Manager) setup() {
 	}
 }
 
-// Start drops the cores of other versions and fetches the chosen core of
-// this version if it is missing, as after an update.
+// Start drops the cores this app cannot run or has newer ones of, fetches the
+// chosen line if it is missing, as after an update, and looks for newer cores
+// once a day.
 func (m *Manager) Start() {
 	m.init()
-	if entries, err := os.ReadDir(m.Dir); err == nil {
-		for _, e := range entries {
-			if e.IsDir() && e.Name() != m.Version {
-				_ = os.RemoveAll(filepath.Join(m.Dir, e.Name()))
-			}
-		}
-	}
-	// What a download that broke off left.
-	if entries, err := os.ReadDir(filepath.Join(m.Dir, m.Version)); err == nil {
-		for _, e := range entries {
-			if strings.HasSuffix(e.Name(), ".new") {
-				_ = os.RemoveAll(filepath.Join(m.Dir, m.Version, e.Name()))
-			}
-		}
-	}
+	m.clean()
 	go m.ReadBuiltIn()
-	if selected := m.Selected(); selected != BuiltIn && m.Release && !m.ready(selected) {
+	if !m.Release {
+		return
+	}
+	if selected := m.Selected(); selected != BuiltIn && !m.ready(selected) {
 		go func() { _ = m.Download(context.Background(), selected) }()
+	}
+	go func() {
+		// Not in the first seconds: the app has its own work at start.
+		time.Sleep(30 * time.Second)
+		for {
+			wait := update.Every
+			if m.Auto != nil && !m.Auto() {
+				wait = time.Hour
+			} else if m.Check(context.Background()) != nil {
+				wait = time.Hour
+			}
+			time.Sleep(wait + time.Duration(rand.IntN(600))*time.Second)
+		}
+	}()
+}
+
+// clean removes the folders of cores that cannot run with this app, those a
+// newer build of the same line replaced, and what a download left that broke
+// off.
+func (m *Manager) clean() {
+	entries, _ := os.ReadDir(m.Dir)
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		dir := filepath.Join(m.Dir, e.Name())
+		if id, ok := parseID(e.Name()); !ok || !m.own.takes(id) {
+			_ = os.RemoveAll(dir)
+			continue
+		}
+		lines, _ := os.ReadDir(dir)
+		for _, l := range lines {
+			if strings.HasSuffix(l.Name(), ".new") || m.dir(l.Name()) != filepath.Join(dir, l.Name()) {
+				_ = os.RemoveAll(filepath.Join(dir, l.Name()))
+			}
+		}
+		_ = os.Remove(dir) // only when nothing is left in it
 	}
 }
 
@@ -236,63 +284,103 @@ func Lines() []string {
 
 func known(line string) bool { return slices.Contains(Lines(), line) }
 
-// mihomoOf reads the mihomo version a line's module file pins: its replace
-// when it has one, else its require.
-func mihomoOf(line string) string {
-	b, err := lineFiles.ReadFile("lines/" + line + ".mod")
-	if err != nil {
-		return ""
-	}
-	var required, replaced string
-	for _, l := range strings.Split(string(b), "\n") {
-		f := strings.Fields(l)
-		switch {
-		case len(f) == 5 && f[0] == "replace" && f[1] == mihomoModule && f[2] == "=>":
-			replaced = f[4]
-		case len(f) == 2 && f[0] == mihomoModule:
-			required = f[1]
-		case len(f) == 3 && f[0] == "require" && f[1] == mihomoModule:
-			required = f[2]
-		}
-	}
-	return cmp.Or(replaced, required)
-}
-
 // State is the state now.
 func (m *Manager) State() State {
 	m.init()
 	selected := m.Selected()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	s := State{Selected: selected, CanDownload: m.Release}
-	s.Active = BuiltIn
+	s := State{Selected: selected, CanDownload: m.Release, Active: BuiltIn}
 	for _, id := range Lines() {
-		line := Line{ID: id, State: "absent", Error: m.errs[id]}
+		line := Line{ID: id, BuiltIn: id == BuiltIn, State: "absent", Error: m.errs[id]}
+		dir := m.dirLocked(id)
 		switch {
+		case dir != "":
+			line.State, line.Mihomo, line.Downloaded = "ready", readInfo(dir).Mihomo, id == BuiltIn
+			if id == selected {
+				s.Active = id
+			}
 		case id == BuiltIn:
-			line.BuiltIn, line.State, line.Mihomo = true, "ready", m.builtIn
-		case m.downloading[id] != nil:
-			line = *m.downloading[id]
-		case m.readyLocked(id):
-			line.State = "ready"
+			line.State, line.Mihomo = "ready", m.builtIn
 		}
-		if id != BuiltIn {
-			line.Mihomo = mihomoOf(id)
+		if o := m.offered; o != nil && o.id.Serial > m.serialLocked(id) {
+			switch offered := o.lines[id].mihomo; {
+			case line.State == "absent":
+				line.Mihomo = offered
+			case line.Mihomo != "" && offered != line.Mihomo:
+				line.Update = offered
+			}
 		}
-		if id == s.Selected && line.State == "ready" {
-			s.Active = id
+		line.Mihomo = cmp.Or(line.Mihomo, m.own.Mihomo[id])
+		if d := m.downloading[id]; d != nil {
+			line.State, line.Progress, line.Size = "downloading", d.Progress, d.Size
 		}
 		s.Lines = append(s.Lines, line)
 	}
 	return s
 }
 
-// dir is where a line's core for this version is kept.
-func (m *Manager) dir(line string) string { return filepath.Join(m.Dir, m.Version, line) }
+// dir is the folder of the newest build of a line that is here and that this
+// app can run, "" when there is none. The program of the built-in line that
+// the app carries is not one of them.
+func (m *Manager) dir(line string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.dirLocked(line)
+}
 
-// program is the unpacked core of a line.
-func (m *Manager) program(line string) string {
-	return filepath.Join(m.dir(line), programName(m.goos))
+func (m *Manager) dirLocked(line string) string {
+	if !m.Release || !known(line) {
+		return ""
+	}
+	var best ID
+	found := ""
+	entries, _ := os.ReadDir(m.Dir)
+	for _, e := range entries {
+		id, ok := parseID(e.Name())
+		if !ok || !m.own.takes(id) || (line == BuiltIn && id.Serial == m.own.Serial) || (found != "" && id.Serial < best.Serial) {
+			continue
+		}
+		dir := filepath.Join(m.Dir, e.Name(), line)
+		if whole(dir, m.goos) {
+			best, found = id, dir
+		}
+	}
+	return found
+}
+
+// serialLocked is the serial of the build of a line that runs when the line
+// does; -1 when there is none.
+func (m *Manager) serialLocked(line string) int {
+	if dir := m.dirLocked(line); dir != "" {
+		id, _ := parseID(filepath.Base(filepath.Dir(dir)))
+		return id.Serial
+	}
+	if line == BuiltIn {
+		return m.own.Serial
+	}
+	return -1
+}
+
+// whole says a folder has the program and its archive: the folder is put in
+// place whole, and a program left without its archive, as Windows may leave
+// a file in use, is not a core to run.
+func whole(dir, goos string) bool {
+	for _, name := range []string{programName(goos), gzName} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// readInfo is what the core in a folder said of itself when it was kept.
+func readInfo(dir string) Info {
+	var info Info
+	if b, err := os.ReadFile(filepath.Join(dir, infoName)); err == nil {
+		_ = json.Unmarshal(b, &info)
+	}
+	return info
 }
 
 func programName(goos string) string {
@@ -316,47 +404,25 @@ func (m *Manager) busy(line string) bool {
 }
 
 func (m *Manager) ready(line string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.readyLocked(line)
+	return line == BuiltIn || m.dir(line) != ""
 }
 
-func (m *Manager) readyLocked(line string) bool {
-	if line == BuiltIn {
-		return true
-	}
-	if !m.Release {
-		return false
-	}
-	// The folder is put in place whole; a program left without its
-	// archive, as Windows may leave a file in use, is not a core to run.
-	for _, path := range []string{m.program(line), filepath.Join(m.dir(line), gzName)} {
-		if _, err := os.Stat(path); err != nil {
-			return false
-		}
-	}
-	return true
-}
-
-// Path is the core to run now: the chosen one once it is ready, else the
-// built-in one.
+// Path is the core to run now: the newest build of the chosen line that is
+// here, else the core the app carries.
 func (m *Manager) Path() string {
 	if m == nil {
 		return ""
 	}
 	m.init()
-	selected := m.Selected()
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if selected != BuiltIn && m.readyLocked(selected) {
-		return m.program(selected)
+	if dir := m.dir(m.Selected()); dir != "" {
+		return filepath.Join(dir, programName(m.goos))
 	}
 	return m.BuiltInPath
 }
 
 // HelperCore is the chosen core for the helper installer to check and
 // copy (flintctl helper install -core-dir DIR -core-line LINE): its folder
-// and its line; "" when the built-in core runs. A download of the chosen
+// and its line; "" when the core the app carries runs. A download of the chosen
 // core under way is waited for, up to two minutes, so that one prompt
 // installs the helper with it, as after an update of the app.
 func (m *Manager) HelperCore() (dir, line string) {
@@ -365,16 +431,13 @@ func (m *Manager) HelperCore() (dir, line string) {
 	}
 	m.init()
 	selected := m.Selected()
-	if selected == BuiltIn {
-		return "", ""
-	}
 	for deadline := time.Now().Add(2 * time.Minute); m.busy(selected) && time.Now().Before(deadline); {
 		time.Sleep(250 * time.Millisecond)
 	}
-	if !m.ready(selected) {
+	if dir = m.dir(selected); dir == "" {
 		return "", ""
 	}
-	return m.dir(selected), selected
+	return dir, selected
 }
 
 // Expected is the SHA-256 of the core Path names, which the helper's core
@@ -426,7 +489,7 @@ func (m *Manager) Select(ctx context.Context, line string) error {
 		return say.Errorf("there is no core %q", line)
 	}
 	if line != BuiltIn && !m.Release {
-		return say.New("this copy was built by hand: other cores come with releases")
+		return errHandBuilt
 	}
 	m.mu.Lock()
 	m.choices++
@@ -483,13 +546,14 @@ func (m *Manager) save(line string) error {
 	return err
 }
 
-// Remove deletes a downloaded core that is not chosen.
+// Remove deletes a downloaded line that is not chosen, or the downloaded
+// builds of the built-in line, so that the one the app carries runs again.
 func (m *Manager) Remove(line string) error {
 	m.init()
-	if line == BuiltIn || !known(line) {
+	if !known(line) || (line == BuiltIn && m.dir(line) == "") {
 		return say.Errorf("there is no downloaded core %q", line)
 	}
-	if m.Selected() == line {
+	if line != BuiltIn && m.Selected() == line {
 		return say.New("the chosen core cannot be removed; choose another first")
 	}
 	if running := m.runningLine(); running == line || running == Unknown {
@@ -502,16 +566,24 @@ func (m *Manager) Remove(line string) error {
 	}
 	delete(m.errs, line)
 	m.mu.Unlock()
-	err := os.RemoveAll(m.dir(line))
+	err := m.removeBuilds(line, "")
 	m.settled()
 	return err
 }
 
-// Asset is the release file of a line's core for a system.
-func Asset(version, line, goos, goarch string) string {
-	os := map[string]string{"darwin": "macos", "windows": "windows", "linux": "linux"}[goos]
-	arch := map[string]string{"amd64": "x64", "arm64": "arm64"}[goarch]
-	return "Flint-" + version + "-core-" + line + "-" + os + "-" + arch + ".gz"
+// removeBuilds deletes the builds of a line but the one in keep.
+func (m *Manager) removeBuilds(line, keep string) error {
+	var errs []error
+	entries, _ := os.ReadDir(m.Dir)
+	for _, e := range entries {
+		dir := filepath.Join(m.Dir, e.Name(), line)
+		if _, ok := parseID(e.Name()); !ok || dir == keep {
+			continue
+		}
+		errs = append(errs, os.RemoveAll(dir))
+		_ = os.Remove(filepath.Dir(dir)) // only when nothing is left in it
+	}
+	return errors.Join(errs...)
 }
 
 // The files of a downloaded core.
@@ -520,35 +592,173 @@ const (
 	sumsName  = "SHA256SUMS"
 	sigName   = "SHA256SUMS.sig"
 	pqSigName = "SHA256SUMS.mldsa65.sig"
+	infoName  = "core.json"
 )
 
 // maxCore bounds a core, packed and unpacked.
 const maxCore = 256 << 20
 
 type release struct {
-	Assets []struct {
+	Draft      bool `json:"draft"`
+	Prerelease bool `json:"prerelease"`
+	Assets     []struct {
 		Name string `json:"name"`
 		URL  string `json:"browser_download_url"`
 		Size int64  `json:"size"`
 	} `json:"assets"`
 }
 
-// Download fetches a line's core for this version from this version's
-// release, checks it and unpacks it.
+// offer is a core release whose signatures checked.
+type offer struct {
+	id ID
+	// files are the signed sums and their signatures, by name.
+	files map[string][]byte
+	lines map[string]offeredLine
+}
+
+type offeredLine struct {
+	mihomo, url string
+	size        int64
+}
+
+// Check looks for the newest core release this app can take cores from.
+func (m *Manager) Check(ctx context.Context) error {
+	m.init()
+	if !m.Release {
+		return errHandBuilt
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	o, err := m.newest(ctx)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	// The last answer stands when the newest release found has since gone.
+	if o != nil {
+		m.offered = o
+	}
+	m.mu.Unlock()
+	m.changed()
+	return nil
+}
+
+var (
+	errHandBuilt = say.New("this copy was built by hand: other cores come with releases")
+	errUnsigned  = say.New("the release is not signed with the project's key")
+	errNotFound  = say.Errorf("GitHub answered %s", "404 Not Found")
+)
+
+// newest is the newest signed core release of the app's API, not older than
+// the app; nil when there is none. The sums are signed after the release is
+// published, on the maintainer's computer: until then the one before it is
+// the newest.
+func (m *Manager) newest(ctx context.Context) (*offer, error) {
+	client := update.NewClient(m.Proxy)
+	repo := m.api + "/repos/" + update.Repo
+	b, err := m.get(ctx, client, repo+"/git/matching-refs/tags/"+tagPrefix+strconv.Itoa(m.own.API)+".", 1<<20, nil)
+	if err != nil {
+		return nil, err
+	}
+	var refs []struct {
+		Ref string `json:"ref"`
+	}
+	if err := json.Unmarshal(b, &refs); err != nil {
+		return nil, say.Errorf("GitHub's answer does not read: %w", err)
+	}
+	var ids []ID
+	for _, r := range refs {
+		if id, ok := parseID(strings.TrimPrefix(r.Ref, "refs/tags/"+tagPrefix)); ok && m.own.takes(id) {
+			ids = append(ids, id)
+		}
+	}
+	slices.SortFunc(ids, func(a, b ID) int { return cmp.Compare(b.Serial, a.Serial) })
+	for _, id := range ids[:min(len(ids), 5)] {
+		o, err := m.offer(ctx, client, repo, id)
+		if errors.Is(err, errUnsigned) || errors.Is(err, errNotFound) {
+			continue
+		}
+		return o, err
+	}
+	return nil, nil
+}
+
+func (m *Manager) offer(ctx context.Context, client *http.Client, repo string, id ID) (*offer, error) {
+	b, err := m.get(ctx, client, repo+"/releases/tags/"+tagPrefix+id.String(), 1<<20, nil)
+	if err != nil {
+		return nil, err
+	}
+	var r release
+	if err := json.Unmarshal(b, &r); err != nil {
+		return nil, say.Errorf("GitHub's answer does not read: %w", err)
+	}
+	if r.Draft || r.Prerelease {
+		return nil, errNotFound
+	}
+	o := &offer{id: id, files: map[string][]byte{}, lines: map[string]offeredLine{}}
+	for _, name := range []string{sumsName, sigName, pqSigName} {
+		for _, a := range r.Assets {
+			if a.Name == name {
+				if o.files[name], err = m.get(ctx, client, a.URL, 64<<10, nil); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if len(bytes.TrimSpace(o.files[name])) == 0 {
+			return nil, errUnsigned
+		}
+	}
+	if !m.keys.Check(o.files[sumsName], o.files[sigName], o.files[pqSigName]) {
+		return nil, errUnsigned
+	}
+	for _, line := range Lines() {
+		f, err := findFile(o.files[sumsName], line, m.goos, m.goarch)
+		if err != nil || f.id != id {
+			continue
+		}
+		for _, a := range r.Assets {
+			if a.Name == f.name {
+				o.lines[line] = offeredLine{mihomo: f.mihomo, url: a.URL, size: a.Size}
+			}
+		}
+	}
+	return o, nil
+}
+
+// Update looks for the newest build of a line and fetches it when it is not
+// the one that is here; it says whether it was fetched.
+func (m *Manager) Update(ctx context.Context, line string) (bool, error) {
+	m.init()
+	if !known(line) {
+		return false, say.Errorf("there is no core %q", line)
+	}
+	if err := m.Check(ctx); err != nil {
+		return false, err
+	}
+	for _, l := range m.State().Lines {
+		if l.ID == line && l.State != "absent" && l.Update == "" {
+			return false, nil
+		}
+	}
+	return true, m.Download(ctx, line)
+}
+
+// Download fetches the newest build of a line, checks it and unpacks it. It
+// runs from the next start when its line is the chosen one.
 func (m *Manager) Download(ctx context.Context, line string) error {
 	m.init()
-	if line == BuiltIn || !known(line) {
-		return say.Errorf("there is no core %q to download", line)
+	if !known(line) {
+		return say.Errorf("there is no core %q", line)
 	}
 	if !m.Release {
-		return say.New("this copy was built by hand: other cores come with releases")
+		return errHandBuilt
 	}
 	m.mu.Lock()
 	if m.downloading[line] != nil {
 		m.mu.Unlock()
 		return say.New("the core is being downloaded")
 	}
-	progress := &Line{ID: line, State: "downloading"}
+	progress := &Line{ID: line}
 	m.downloading[line] = progress
 	delete(m.errs, line)
 	m.mu.Unlock()
@@ -567,53 +777,28 @@ func (m *Manager) Download(ctx context.Context, line string) error {
 func (m *Manager) download(ctx context.Context, line string, progress *Line) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
-	client := update.NewClient(m.Proxy)
-	var r release
-	b, err := m.get(ctx, client, m.api+"/repos/"+update.Repo+"/releases/tags/v"+m.Version, 1<<20, nil)
-	if err != nil {
+	// Asked anew: what was found may be a day old.
+	if err := m.Check(ctx); err != nil {
 		return err
-	}
-	if err := json.Unmarshal(b, &r); err != nil {
-		return say.Errorf("GitHub's answer does not read: %w", err)
-	}
-	find := func(name string) (string, int64) {
-		for _, a := range r.Assets {
-			if a.Name == name {
-				return a.URL, a.Size
-			}
-		}
-		return "", 0
-	}
-	name := Asset(m.Version, line, m.goos, m.goarch)
-	coreURL, size := find(name)
-	sumsURL, _ := find(sumsName)
-	sigURL, _ := find(sigName)
-	if coreURL == "" {
-		return say.Errorf("the release has no %s", name)
-	}
-	pqURL, _ := find(pqSigName)
-	if sumsURL == "" || sigURL == "" || pqURL == "" {
-		return say.New("the release is not signed with the project's key")
-	}
-	files := map[string][]byte{}
-	for _, f := range []struct{ name, url string }{{sumsName, sumsURL}, {sigName, sigURL}} {
-		if files[f.name], err = m.get(ctx, client, f.url, 64<<10, nil); err != nil {
-			return err
-		}
-	}
-	if files[pqSigName], err = m.get(ctx, client, pqURL, 16<<10, nil); err != nil {
-		return err
-	}
-	if !m.keys.Check(files[sumsName], files[sigName], files[pqSigName]) {
-		return say.New("the release is not signed with the project's key")
 	}
 	m.mu.Lock()
-	progress.Size = size
+	o, have := m.offered, m.serialLocked(line)
+	var from offeredLine
+	if o != nil {
+		from = o.lines[line]
+	}
+	progress.Size = from.size
 	m.mu.Unlock()
-	files[gzName], err = m.get(ctx, client, coreURL, maxCore, func(n int64) {
-		if size > 0 {
+	if from.url == "" {
+		return say.Errorf("there is no %s core for this version of Flint yet", line)
+	}
+	if o.id.Serial <= have {
+		return nil
+	}
+	packed, err := m.get(ctx, update.NewClient(m.Proxy), from.url, maxCore, func(n int64) {
+		if from.size > 0 {
 			m.mu.Lock()
-			progress.Progress = float64(n) / float64(size)
+			progress.Progress = float64(n) / float64(from.size)
 			m.mu.Unlock()
 			m.changed()
 		}
@@ -621,21 +806,23 @@ func (m *Manager) download(ctx context.Context, line string, progress *Line) err
 	if err != nil {
 		return err
 	}
-	dir := m.dir(line)
-	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+	parent := filepath.Join(m.Dir, o.id.String())
+	if err := os.MkdirAll(parent, 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.MkdirTemp(filepath.Dir(dir), line+"-*.new")
+	tmp, err := os.MkdirTemp(parent, line+"-*.new")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(tmp)
+	files := maps.Clone(o.files)
+	files[gzName] = packed
 	for name, b := range files {
 		if err := os.WriteFile(filepath.Join(tmp, name), b, 0o600); err != nil {
 			return err
 		}
 	}
-	program, err := verify(tmp, m.keys, m.Version, line, m.goos, m.goarch)
+	program, err := verify(tmp, m.keys, *m.own, line, m.goos, m.goarch)
 	if err != nil {
 		return err
 	}
@@ -643,16 +830,26 @@ func (m *Manager) download(ctx context.Context, line string, progress *Line) err
 	if err := os.WriteFile(path, program, 0o700); err != nil {
 		return err
 	}
-	// The program has to say it is the line of this version.
+	// The program has to say it is the core the release names.
 	info, err := Run(path)
 	if err != nil {
 		return say.Errorf("the downloaded core does not run: %w", err)
 	}
-	if info.Build != m.Version || info.Line != line {
-		return say.Errorf("the downloaded core is %s of %s, not %s of %s", info.Line, info.Build, line, m.Version)
+	if info.ID() != o.id || info.Line != line || info.Mihomo != from.mihomo {
+		return say.Errorf("the downloaded core is %s %s, not %s %s", info.Line, info.ID(), line, o.id)
 	}
+	b, _ := json.Marshal(info)
+	if err := os.WriteFile(filepath.Join(tmp, infoName), b, 0o600); err != nil {
+		return err
+	}
+	dir := filepath.Join(parent, line)
 	_ = os.RemoveAll(dir)
-	return os.Rename(tmp, dir)
+	if err := os.Rename(tmp, dir); err != nil {
+		return err
+	}
+	// One that runs on Windows stays until the next start of the app.
+	_ = m.removeBuilds(line, dir)
+	return nil
 }
 
 // get fetches a URL, up to limit bytes, telling seen how many came.
@@ -672,6 +869,9 @@ func (m *Manager) get(ctx context.Context, client *http.Client, url string, limi
 		return nil, say.Errorf("GitHub did not answer: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, errNotFound
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, say.Errorf("GitHub answered %s", resp.Status)
 	}
@@ -707,18 +907,18 @@ func (c *counter) Read(p []byte) (int, error) {
 }
 
 // VerifyDir checks a downloaded core's folder as the helper installer does,
-// as root: the sums are signed with the project's key, they name the file
-// of this build's line for this system, and the gzipped file is the one
-// they name. It returns the unpacked program, read once: what is checked is
-// what is written.
-func VerifyDir(dir, version, line string) ([]byte, error) {
-	if line == BuiltIn || !known(line) {
+// as root: the sums are signed with the project's key, they name a core of
+// this line and system that this build can run and that is not older than it,
+// and the gzipped file is the one they name. It returns the unpacked program,
+// read once: what is checked is what is written.
+func VerifyDir(dir, line string) ([]byte, error) {
+	if !known(line) {
 		return nil, say.Errorf("there is no core %q", line)
 	}
-	return verify(dir, update.ProjectKeys(), version, line, runtime.GOOS, runtime.GOARCH)
+	return verify(dir, update.ProjectKeys(), Own(), line, runtime.GOOS, runtime.GOARCH)
 }
 
-func verify(dir string, keys update.Keys, version, line, goos, goarch string) ([]byte, error) {
+func verify(dir string, keys update.Keys, own Release, line, goos, goarch string) ([]byte, error) {
 	read := func(name string, limit int64) ([]byte, error) {
 		f, err := os.Open(filepath.Join(dir, name))
 		if err != nil {
@@ -751,7 +951,14 @@ func verify(dir string, keys update.Keys, version, line, goos, goarch string) ([
 	if !keys.Check(sums, sig, pqSig) {
 		return nil, say.New("the core is not signed with the project's key")
 	}
-	want, err := update.HashOf(sums, Asset(version, line, goos, goarch))
+	f, err := findFile(sums, line, goos, goarch)
+	if err != nil {
+		return nil, err
+	}
+	if !own.takes(f.id) {
+		return nil, say.Errorf("the core %s does not fit this version of Flint", f.id)
+	}
+	want, err := update.HashOf(sums, f.name)
 	if err != nil {
 		return nil, err
 	}
