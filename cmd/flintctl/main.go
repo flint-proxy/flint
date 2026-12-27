@@ -360,7 +360,7 @@ func cmdSub(st *store.Store, args []string) error {
 
 // listSubscriptions writes what is known of each subscription. The address and
 // the provider's page are left out: they may carry the token of the account.
-// So is a support link that is the page, or on the host of the subscription.
+// So is a support link on the host of either.
 func listSubscriptions(w io.Writer, subs []app.Subscription) {
 	day := func(unix int64) string { return time.Unix(unix, 0).Format(time.DateOnly) }
 	// Names and errors may hold what a provider sent: nothing that moves the
@@ -372,6 +372,13 @@ func listSubscriptions(w io.Writer, subs []app.Subscription) {
 			}
 			return r
 		}, s)
+	}
+	host := func(link string) string {
+		u, err := url.Parse(link)
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	}
 	for _, sub := range subs {
 		fmt.Fprintf(w, "%s\t%s\n", plain(sub.Name), plain(sub.Host))
@@ -390,7 +397,7 @@ func listSubscriptions(w io.Writer, subs []app.Subscription) {
 		if sub.Expire > 0 {
 			fmt.Fprintf(w, "  until: %s\n", day(sub.Expire))
 		}
-		if u, err := url.Parse(sub.Support); err == nil && sub.Support != "" && sub.Support != sub.Page && !strings.EqualFold(u.Hostname(), (&url.URL{Host: sub.Host}).Hostname()) {
+		if at := host(sub.Support); at != "" && at != host(sub.Page) && at != host("https://"+sub.Host) {
 			fmt.Fprintf(w, "  support: %s\n", sub.Support)
 		}
 		if sub.Announce != "" {
