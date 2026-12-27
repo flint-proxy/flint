@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.2] - 2026-12-27
+
+mihomo v1.19.36 and interoperability with Xray-core 26.12.22.
+
+- All systems: the built-in core is now mihomo v1.19.36 (`oviron/mihomo` `v1.19.36-compat.2`); the cores to download are upstream v1.19.36 (`mainline`) and `v1.19.36-full.2` (`full`).
+- All systems: VLESS encryption with 0-RTT no longer fails its first connection after the computer sleeps: the ticket now expires by the wall clock, as in Xray-core.
+- All systems: XTLS Vision no longer switches to direct copy in the middle of an inner TLS record, and its padding no longer carries old buffer data.
+- All systems: connections with a browser fingerprint look more like the browser: full-size TLS records from the start, no ALPS extension without `h2`, and current Chrome, Edge and Firefox versions in the XHTTP headers.
+- All systems: in TUN, Hysteria2 and TUIC reconnect at once when the network changes, instead of waiting for a 30-second idle timeout.
+- All systems: closed gRPC connections cancel their streams, and the SOCKS5 port with a password relays UDP only for clients that signed in.
+- All systems: the helper is installed again after this update.
+
 ## [0.5.1] - 2026-12-18
 
 YAML integer serialization fix and dedicated Windows TUN adapter.
