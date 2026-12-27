@@ -14,7 +14,7 @@ import (
 // for the proxy modes and measurements, and the tunnel asks for the helper
 // to be installed again with it. dir is the folder of the app's programs,
 // where the built-in core is. Call it after helper.RunLocal and before the
-// model starts.
+// model starts, and after Updater is set.
 func (a *Agent) StartCores(dir string) {
 	data, err := store.Dir()
 	if err != nil {

@@ -148,8 +148,6 @@ func cmdCore(args []string) error {
 		return nil
 	}
 	if args[0] == "remove" && len(args) == 2 {
-		// This process does not run the core; the app does, or the helper,
-		// which has a copy of its own.
 		return m.Remove(args[1])
 	}
 	return errors.New("usage: flintctl core [list] | use LINE | update [LINE] | remove LINE; the lines are " + strings.Join(cores.Lines(), ", "))
@@ -184,6 +182,14 @@ func coreManager(ask bool) (*cores.Manager, error) {
 		Version:     build.Version,
 		Release:     build.Released(),
 		BuiltInPath: filepath.Join(filepath.Dir(self), app.CoreName),
+	}
+	// The app may run one of the downloaded cores; the helper has a copy of
+	// its own.
+	m.Running = func() string {
+		if helper.LocalRunning(filepath.Join(dir, "core")) {
+			return cores.Unknown
+		}
+		return ""
 	}
 	if ask {
 		m.ReadBuiltIn()

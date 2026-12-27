@@ -16,8 +16,8 @@
 #   scripts/cores.sh release
 #       prints API.SERIAL.
 #   scripts/cores.sh raise
-#       raises the serial by hand: a change of the core that is not one of
-#       mihomo, to be released as a core.
+#       raises the serial by hand and marks each line with it (-rSERIAL): a
+#       change of the core that is not one of mihomo, to be released as a core.
 #   scripts/cores.sh build GOOS GOARCH OUTDIR CHANNEL
 #       builds every line, the built-in one too, for one system into
 #       OUTDIR/Flint-core-API.SERIAL-LINE-MIHOMO-OS-ARCH.gz, with the flags
@@ -79,6 +79,15 @@ mihomo() {
 	(cd "$root" && go list -m -modfile="$(modfile "$1")" -f '{{if .Replace}}{{.Replace.Version}}{{else}}{{.Version}}{{end}}' github.com/metacubex/mihomo)
 }
 
+# label prints the version of a line as release.json has it: the version of
+# mihomo, with the revision "raise" gave it while mihomo is the same.
+label() {
+	local version said
+	version=$(mihomo "$1")
+	said=$(sed -n "s/^    \"$1\": \"\(.*\)\",*$/\1/p" "$release")
+	case $said in "$version"-r*) echo "$said" ;; *) echo "$version" ;; esac
+}
+
 names_of_lines() {
 	echo compat
 	local entry
@@ -86,12 +95,12 @@ names_of_lines() {
 }
 
 # mihomos prints the "mihomo" part of release.json as it should be, and
-# mihomos_said as it is.
+# mihomos_said as it is. With a serial, each line is marked with it.
 mihomos() {
 	local name out=
 	for name in $(names_of_lines); do
 		out="$out${out:+,
-}    \"$name\": \"$(mihomo "$name")\""
+}    \"$name\": \"$(if [ -n "${1:-}" ]; then echo "$(mihomo "$name")-r$1"; else label "$name"; fi)\""
 	done
 	echo "$out"
 }
@@ -99,7 +108,7 @@ mihomos_said() { sed -n 's/^    "/    "/p' "$release"; }
 
 write_release() {
 	local versions
-	versions=$(mihomos)
+	versions=$(mihomos "${3:-}")
 	printf '{\n  "api": %s,\n  "serial": %s,\n  "mihomo": {\n%s\n  }\n}\n' "$1" "$2" "$versions" >"$release"
 }
 
@@ -127,7 +136,7 @@ build() {
 	for name in $(names_of_lines); do
 		CGO_ENABLED=$cgo GOOS=$goos GOARCH=$goarch go build -modfile="$(modfile "$name")" -tags "$core_tags" \
 			-trimpath -ldflags "$ldflags" -o "$work/flint-core$ext" ./cmd/flint-core
-		gzip -9 -n -c "$work/flint-core$ext" >"$out/Flint-core-$version-$name-$(mihomo "$name")-$os-$arch.gz"
+		gzip -9 -n -c "$work/flint-core$ext" >"$out/Flint-core-$version-$name-$(label "$name")-$os-$arch.gz"
 		rm "$work/flint-core$ext"
 	done
 }
@@ -147,11 +156,11 @@ check() {
 	work=$(mktemp -d)
 	trap 'rm -rf "$work"' RETURN
 	for name in $(names_of_lines); do
-		gunzip -c "$out/Flint-core-$version-$name-$(mihomo "$name")-$os-$arch.gz" >"$work/core$ext"
+		gunzip -c "$out/Flint-core-$version-$name-$(label "$name")-$os-$arch.gz" >"$work/core$ext"
 		chmod +x "$work/core$ext"
 		said=$("$work/core$ext" -version)
 		echo "$name: $said"
-		want="{\"build\":\"core-$version\",\"api\":${version%.*},\"serial\":${version#*.},\"line\":\"$name\",\"mihomo\":\"$(mihomo "$name")\"}"
+		want="{\"build\":\"core-$version\",\"api\":${version%.*},\"serial\":${version#*.},\"line\":\"$name\",\"mihomo\":\"$(label "$name")\"}"
 		if [ "$said" != "$want" ]; then
 			echo "the $name core is not $want" >&2
 			exit 1
@@ -181,7 +190,7 @@ vulncheck() {
 case ${1:-} in
 tidy) tidy ;;
 release) current ;;
-raise) write_release "$(field api)" "$(($(field serial) + 1))" ;;
+raise) n=$(($(field serial) + 1)); write_release "$(field api)" "$n" "$n" ;;
 vulncheck) shift; vulncheck "$@" ;;
 build) shift; build "$@" ;;
 check) shift; check "$@" ;;

@@ -43,7 +43,8 @@ func parseID(s string) (ID, bool) {
 // Release is lines/release.json: the core release the source stands at.
 type Release struct {
 	ID
-	// Mihomo is the version of mihomo of each line.
+	// Mihomo is the version of mihomo of each line. A core changed without
+	// its mihomo carries the serial it changed at: v1.19.36-compat.2-r5.
 	Mihomo map[string]string `json:"mihomo"`
 }
 
@@ -58,6 +59,15 @@ func Own() Release {
 		panic(err) // embedded, and read by the tests
 	}
 	return r
+}
+
+// label is the version of a line as release.json has it: mihomo is the
+// version the module names.
+func (r Release) label(line, mihomo string) string {
+	if said := r.Mihomo[line]; strings.HasPrefix(said, mihomo+"-r") {
+		return said
+	}
+	return mihomo
 }
 
 // takes says whether a build that stands at r can run cores of id: the same

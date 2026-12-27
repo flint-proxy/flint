@@ -322,7 +322,8 @@ func (m *Manager) State() State {
 
 // dir is the folder of the newest build of a line that is here and that this
 // app can run, "" when there is none. The program of the built-in line that
-// the app carries is not one of them.
+// the app carries is not one of them; a download of the same serial goes
+// before it, as it does in the helper (helper.PickCore).
 func (m *Manager) dir(line string) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -338,7 +339,7 @@ func (m *Manager) dirLocked(line string) string {
 	entries, _ := os.ReadDir(m.Dir)
 	for _, e := range entries {
 		id, ok := parseID(e.Name())
-		if !ok || !m.own.takes(id) || (line == BuiltIn && id.Serial == m.own.Serial) || (found != "" && id.Serial < best.Serial) {
+		if !ok || !m.own.takes(id) || (found != "" && id.Serial < best.Serial) {
 			continue
 		}
 		dir := filepath.Join(m.Dir, e.Name(), line)
@@ -566,18 +567,18 @@ func (m *Manager) Remove(line string) error {
 	}
 	delete(m.errs, line)
 	m.mu.Unlock()
-	err := m.removeBuilds(line, "")
+	err := m.removeBuilds(line)
 	m.settled()
 	return err
 }
 
-// removeBuilds deletes the builds of a line but the one in keep.
-func (m *Manager) removeBuilds(line, keep string) error {
+// removeBuilds deletes every build of a line.
+func (m *Manager) removeBuilds(line string) error {
 	var errs []error
 	entries, _ := os.ReadDir(m.Dir)
 	for _, e := range entries {
 		dir := filepath.Join(m.Dir, e.Name(), line)
-		if _, ok := parseID(e.Name()); !ok || dir == keep {
+		if _, ok := parseID(e.Name()); !ok {
 			continue
 		}
 		errs = append(errs, os.RemoveAll(dir))
@@ -673,7 +674,7 @@ func (m *Manager) newest(ctx context.Context) (*offer, error) {
 		}
 	}
 	slices.SortFunc(ids, func(a, b ID) int { return cmp.Compare(b.Serial, a.Serial) })
-	for _, id := range ids[:min(len(ids), 5)] {
+	for _, id := range ids[:min(len(ids), 20)] {
 		o, err := m.offer(ctx, client, repo, id)
 		if errors.Is(err, errUnsigned) || errors.Is(err, errNotFound) {
 			continue
@@ -843,13 +844,14 @@ func (m *Manager) download(ctx context.Context, line string, progress *Line) err
 		return err
 	}
 	dir := filepath.Join(parent, line)
-	_ = os.RemoveAll(dir)
-	if err := os.Rename(tmp, dir); err != nil {
-		return err
+	// Another process, the command line or the app, may have been first.
+	if whole(dir, m.goos) {
+		return nil
 	}
-	// One that runs on Windows stays until the next start of the app.
-	_ = m.removeBuilds(line, dir)
-	return nil
+	// The builds before it stay until the next start of the app: one of them
+	// may run.
+	_ = os.RemoveAll(dir)
+	return os.Rename(tmp, dir)
 }
 
 // get fetches a URL, up to limit bytes, telling seen how many came.

@@ -17,7 +17,8 @@ type Info struct {
 	Serial int `json:"serial"`
 	// Line is the line of mihomo it links: compat, full or mainline.
 	Line string `json:"line"`
-	// Mihomo is the version of mihomo it links, as its module names it.
+	// Mihomo is the version of mihomo it links, as its module names it, with
+	// the revision of the core when it has one (Release.Mihomo).
 	Mihomo string `json:"mihomo"`
 }
 
@@ -46,6 +47,7 @@ func Self() Info {
 			info.Line, info.Mihomo = Mainline, dep.Version
 		}
 	}
+	info.Mihomo = own.label(info.Line, info.Mihomo)
 	return info
 }
 

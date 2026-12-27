@@ -519,7 +519,7 @@ public sealed class SettingsPage : IPage
     {
         // In use is what the next start runs: the chosen line once it is
         // downloaded, the built-in one until then.
-        bool inUse = line.Id == c.Active && line.State == "ready";
+        bool inUse = line.Id == c.Active;
         bool downloading = line.State == "downloading";
         bool ready = line.State == "ready";
         bool asking = coreAsking.Contains(line.Id);
@@ -533,8 +533,9 @@ public sealed class SettingsPage : IPage
         r.Problem.Text = line.Error;
         r.Problem.Visibility = line.Error.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         r.Check.Visibility = inUse ? Visibility.Visible : Visibility.Collapsed;
-        r.State.Text = inUse ? L.T("In use")
-            : downloading ? L.F("Downloading… %d%%", (int)Math.Floor(Math.Max(0, Math.Min(1, line.Progress)) * 100))
+        // An update is downloaded while the build before it stays in use.
+        r.State.Text = downloading ? L.F("Downloading… %d%%", (int)Math.Floor(Math.Max(0, Math.Min(1, line.Progress)) * 100))
+            : inUse ? L.T("In use")
             : "";
         r.State.Visibility = r.State.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         // A line in use that is not chosen runs only until the chosen one is

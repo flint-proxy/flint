@@ -31,7 +31,7 @@ func TestLinesAndVersions(t *testing.T) {
 		t.Fatalf("release.json = %+v", own)
 	}
 	for _, line := range lines[1:] {
-		if v := pinned(t, line); own.Mihomo[line] != v {
+		if v := pinned(t, line); own.label(line, v) != own.Mihomo[line] {
 			t.Errorf("release.json says %q for %s, its module file %q: run scripts/cores.sh tidy", own.Mihomo[line], line, v)
 		}
 	}
@@ -41,7 +41,7 @@ func TestLinesAndVersions(t *testing.T) {
 	if v := own.Mihomo[Full]; !strings.Contains(v, "-full.") {
 		t.Errorf("the full line pins %q, not a full release of the fork", v)
 	}
-	if v := own.Mihomo[Mainline]; strings.Contains(v, "-") {
+	if v := pinned(t, Mainline); strings.Contains(v, "-") {
 		t.Errorf("the mainline pins %q, not an upstream release", v)
 	}
 }
@@ -101,6 +101,19 @@ func TestNames(t *testing.T) {
 	for _, c := range [][3]string{{Compat, "darwin", "arm64"}, {Full, "linux", "arm64"}} {
 		if f, err := findFile(sums, c[0], c[1], c[2]); err == nil {
 			t.Errorf("findFile(%v) = %+v", c, f)
+		}
+	}
+}
+
+func TestLabel(t *testing.T) {
+	r := Release{Mihomo: map[string]string{Compat: "v1.19.36-compat.2-r5", Full: "v1.19.36-full.2"}}
+	for _, c := range [][3]string{
+		{Compat, "v1.19.36-compat.2", "v1.19.36-compat.2-r5"},
+		{Compat, "v1.19.36-compat.20", "v1.19.36-compat.20"},
+		{Full, "v1.19.36-full.2", "v1.19.36-full.2"},
+	} {
+		if got := r.label(c[0], c[1]); got != c[2] {
+			t.Errorf("label(%s, %s) = %s, want %s", c[0], c[1], got, c[2])
 		}
 	}
 }
@@ -280,6 +293,14 @@ func TestUpdateOfTheBuiltInLine(t *testing.T) {
 	if fetched, err := m.Update(ctx, Compat); !fetched || err != nil {
 		t.Fatalf("Update = %v, %v", fetched, err)
 	}
+	if got := m.Path(); got != filepath.Join(m.Dir, "1.8", Compat, "flint-core") {
+		t.Fatalf("Path = %s", got)
+	}
+	// The one before it may still run: it goes at the next start.
+	if !whole(want, m.goos) {
+		t.Fatal("the replaced build was deleted at once")
+	}
+	m.clean()
 	if _, err := os.Stat(filepath.Join(m.Dir, "1.4")); !os.IsNotExist(err) {
 		t.Fatal("the replaced build is still there")
 	}
@@ -333,6 +354,40 @@ func TestSelectAndUpdateOfTheApp(t *testing.T) {
 	}
 	if n := later(ID{1, 5}); n.ready(Full) || n.Path() != n.BuiltInPath {
 		t.Fatal("a core older than the app runs")
+	}
+}
+
+// The app and the command line share the folder and may update it at once.
+func TestTwoProcessesUpdate(t *testing.T) {
+	s := newServer(t)
+	first, ctx := newManager(t, s), context.Background()
+	second := &Manager{Dir: first.Dir, Version: first.Version, Release: true, BuiltInPath: first.BuiltInPath, own: first.own, api: s.url, keys: s.keys}
+	second.init()
+	s.add(t, ID{1, 4}, true, core(ID{1, 4}, Compat, "v4-compat.1"))
+	if err := second.Check(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s.add(t, ID{1, 8}, true, core(ID{1, 8}, Compat, "v8-compat.1"))
+	if fetched, err := first.Update(ctx, Compat); !fetched || err != nil {
+		t.Fatalf("Update = %v, %v", fetched, err)
+	}
+	newest := filepath.Join(first.Dir, "1.8", Compat, "flint-core")
+	// The other one, whichever release it goes for, leaves the newest.
+	if _, err := second.Update(ctx, Compat); err != nil {
+		t.Fatal(err)
+	}
+	if first.Path() != newest || second.Path() != newest {
+		t.Fatalf("Path = %s, %s", first.Path(), second.Path())
+	}
+	// An app that carries the same release goes on with the download, as the
+	// helper does.
+	own := *first.own
+	own.ID = ID{1, 8}
+	next := &Manager{Dir: first.Dir, Version: "1.2.4", Release: true, BuiltInPath: first.BuiltInPath, own: &own, api: s.url, keys: s.keys}
+	next.init()
+	next.clean()
+	if next.Path() != newest {
+		t.Fatalf("Path = %s", next.Path())
 	}
 }
 

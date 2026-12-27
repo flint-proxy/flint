@@ -141,6 +141,8 @@ func main() {
 		}
 	}()
 	h.agent.StartTelemetry(lang)
+	// Before the cores, which ask it whether to look for newer ones.
+	h.startUpdater()
 	h.agent.StartCores(h.dir)
 	h.model.OnChange(h.keepOn)
 	// The host connects by itself, not the model, which tries once: started
@@ -156,7 +158,6 @@ func main() {
 	} else {
 		h.connectAtStart()
 	}
-	h.startUpdater()
 	go h.agent.Serve(listener)
 	h.model.Start()
 	t := startTray(h)

@@ -155,7 +155,7 @@ public class Flint.CoresGroup : Object {
 
         // The line that runs from the next start: a chosen line not yet
         // downloaded for this version does not look chosen.
-        var chosen = line.id == cores.active && line.state == "ready";
+        var chosen = line.id == cores.active;
         var loading = line.state == "downloading";
         var waiting = line.id in working;
         r.in_use.visible = chosen;

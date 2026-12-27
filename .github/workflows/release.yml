@@ -33,7 +33,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cores="core-$(scripts/cores.sh release)"
-          signed=$(gh release view "$cores" -R "$GITHUB_REPOSITORY" --json assets --jq 'any(.assets[]; .name == "SHA256SUMS.mldsa65.sig")' || true)
+          signed=$(gh release view "$cores" -R "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | contains(["SHA256SUMS", "SHA256SUMS.sig", "SHA256SUMS.mldsa65.sig"])' || true)
           if [ "$signed" != true ]; then
             echo "::error::release and sign $cores first (make sign-release TAG=$cores)"; exit 1
           fi
