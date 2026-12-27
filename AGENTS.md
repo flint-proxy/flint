@@ -261,13 +261,15 @@ architecture. Third-party actions are pinned by SHA. Only its builds carry
 macOS and Windows copies install them, Linux and portable copies open the
 release page. After it publishes, `make sign-release TAG=v…` checks the
 attestation of `SHA256SUMS` and signs it with the Ed25519 and ML-DSA-65 keys
-in the maintainer's keychain, which CI never gets. The public halves are
+in the maintainer's keychain. The public halves are
 `update.PublicKey` and `update.MLDSA65PublicKey`; a release whose
 `SHA256SUMS.sig` is missing or does not check is not offered.
 
 A new core alone needs no release of the app: after the change is on `main`,
 tag it `core-$(scripts/cores.sh release)`. `core-release.yml` builds three
-lines for five systems and publishes them, and `make sign-release
-TAG=core-…` signs them; Flint offers a core only once both signatures are
-there. A release of the app comes after the core release its source stands at,
+lines for five systems, signs their sums with the same two keys and publishes
+them; nothing else is needed. The keys are secrets of the `core-signing`
+environment, which only `core-*` tags may use, and only the `sign` job reads
+them; releases of the app are still signed on the maintainer's computer. Flint
+offers a core only once both signatures are there. A release of the app comes after the core release its source stands at,
 and `release.yml` refuses to start without it.
