@@ -78,6 +78,13 @@ type Subscription struct {
 	Used   int64 `json:"used,omitempty"`
 	Total  int64 `json:"total,omitempty"`
 	Expire int64 `json:"expire,omitempty"`
+	// Reset is when the traffic counts from zero again, as unix seconds.
+	Reset int64 `json:"reset,omitempty"`
+	// Announce, Support and Page are the provider's words and its links, both
+	// https. Page may be the address of the subscription itself: a secret.
+	Announce string `json:"announce,omitempty"`
+	Support  string `json:"support,omitempty"`
+	Page     string `json:"page,omitempty"`
 	// Problem is why the last update failed; empty after one that worked.
 	Problem string `json:"problem,omitempty"`
 	// Agent is the client name the provider is told; empty is this app's own.

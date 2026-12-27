@@ -595,3 +595,114 @@ func TestDeviceLimitBesideAnotherAnswer(t *testing.T) {
 		}
 	}
 }
+
+// What a panel such as Remnawave says beside the servers reaches the view, and
+// goes when the panel stops saying it.
+func TestSubscriptionDetails(t *testing.T) {
+	headers := map[string]string{
+		"Announce":                 "base64:" + base64.StdEncoding.EncodeToString([]byte("Работы 5 января 🛠\r\n\r\n\r\nNew servers soon")),
+		"Support-Url":              "https://t.example/help",
+		"Profile-Web-Page-Url":     "https://panel.example/sub/TOKEN",
+		"Subscription-Refill-Date": "2000000000",
+	}
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		for name, value := range headers {
+			w.Header().Set(name, value)
+		}
+		_, _ = w.Write([]byte("hy2://p@b.example:443#two\n"))
+	}))
+	defer provider.Close()
+	st := open(t)
+	if _, err := AddSubscription(st, "work", provider.URL); err != nil {
+		t.Fatal(err)
+	}
+	read := func() Subscription {
+		t.Helper()
+		view, err := Snapshot(st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return view.Subscriptions[0]
+	}
+	sub := read()
+	if sub.Announce != "Работы 5 января 🛠\n\nNew servers soon" || sub.Support != "https://t.example/help" ||
+		sub.Page != "https://panel.example/sub/TOKEN" || sub.Reset != 2000000000 {
+		t.Fatalf("got %+v", sub)
+	}
+
+	// What a restored backup holds is cleaned as what came from the provider.
+	if err := st.Update(func(state *store.State) error {
+		state.Subscriptions[0].Announce, state.Subscriptions[0].Support = "a\x1b[2Jb", "file:///etc/passwd"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if sub = read(); sub.Announce != "a[2Jb" || sub.Support != "" {
+		t.Fatalf("got %+v", sub)
+	}
+
+	// Another address: the words of the old provider do not stay under it.
+	down := httptest.NewServer(http.NotFoundHandler())
+	defer down.Close()
+	if _, err := EditSubscription(st, "work", down.URL, "", 0, ""); err == nil {
+		t.Fatal("the update must fail")
+	}
+	if sub = read(); sub.Announce != "" || sub.Support != "" || sub.Page != "" || sub.Reset != 0 {
+		t.Fatalf("got %+v", sub)
+	}
+	if _, err := EditSubscription(st, "work", provider.URL, "", 0, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	// A day that has passed, and a link that is not https, are not shown.
+	headers = map[string]string{"Subscription-Refill-Date": "1000000000", "Support-Url": "tg://resolve?domain=help"}
+	if _, err := UpdateSubscription(st, "work"); err != nil {
+		t.Fatal(err)
+	}
+	if sub = read(); sub.Announce != "" || sub.Support != "" || sub.Page != "" || sub.Reset != 0 {
+		t.Fatalf("got %+v", sub)
+	}
+}
+
+func TestCleanAnnounce(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                             "",
+		" \r\n ":                       "",
+		"plain":                        "plain",
+		"a\tb\x1b[31m\x00":             "a b[31m",
+		"abc\u202edef\u2066":           "abcdef",
+		"👨\u200d👩":                     "👨\u200d👩",
+		"\xff\xfe":                     "",
+		strings.Repeat("я", 600):       strings.Repeat("я", 500) + "…",
+		strings.Repeat("a\n", 1<<20):   strings.Repeat("a\n", 11) + "a…",
+		strings.Repeat("a\n", 30):      strings.Repeat("a\n", 11) + "a…",
+		"one\n \n\t\n two ":            "one\n\ntwo",
+		strings.Repeat("b", 500) + " ": strings.Repeat("b", 500),
+	} {
+		if got := cleanAnnounce(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestWebLink(t *testing.T) {
+	for in, want := range map[string]string{
+		" https://t.example/a?b=c#d ":                    "https://t.example/a?b=c#d",
+		"HTTPS://t.example":                              "https://t.example",
+		"http://t.example":                               "",
+		"tg://resolve?domain=x":                          "",
+		"file:///etc/passwd":                             "",
+		"javascript:alert(1)":                            "",
+		"https://":                                       "",
+		"https://:443/":                                  "",
+		"https://bank.example@evil.example/":             "",
+		"https://t.example/\x1b[31m":                     "",
+		"https://t.example/я?q=\u009b2J\u202eб":          "https://t.example/%D1%8F?q=%C2%9B2J%E2%80%AE%D0%B1",
+		"t.example":                                      "",
+		"https://t.example/" + strings.Repeat("a", 2048): "",
+	} {
+		if got := webLink(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}

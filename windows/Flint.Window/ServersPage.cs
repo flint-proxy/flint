@@ -108,7 +108,7 @@ public sealed class ServersPage : IPage
         if (window.Prefs.CollapsedGroups is { } collapsed && collapsed.Count > 0)
             sb.Append('|').Append(string.Join("\0", collapsed.OrderBy(x => x, StringComparer.Ordinal)));
         foreach (var v in all) sb.Append(v.Id).Append(v.Name).Append(v.Group).Append(v.Protocol).Append(v.Country).Append(';');
-        foreach (var sub in s.View.Subscriptions) sb.Append(sub.Name).Append(sub.Updated).Append(sub.Used).Append(sub.Total).Append(sub.Expire).Append(sub.Problem).Append(';');
+        foreach (var sub in s.View.Subscriptions) sb.Append(sub.Name).Append(sub.Updated).Append(sub.Used).Append(sub.Total).Append(sub.Expire).Append(sub.Problem).Append(sub.Reset).Append(sub.Announce).Append(sub.Support).Append(sub.Page).Append(';');
         // The order by latency moves rows as results come; other orders do not.
         if (Order == "latency") foreach (var d in s.Delays) sb.Append(d.Key).Append(d.Value.State).Append(d.Value.Ms).Append(';');
         var next = sb.ToString();
@@ -350,7 +350,7 @@ public sealed class ServersPage : IPage
         var s = A.S;
         var titleText = name == "default" ? L.T("Added by Hand") : name;
         var visuallyCollapsed = collapsibleGroups && activeNeedle.Length == 0 && IsCollapsed(name);
-        var grid = Ui.Columns(Ui.Auto, Ui.Auto, -1, Ui.Auto, Ui.Auto);
+        var grid = Ui.Columns(Ui.Auto, Ui.Auto, -1, Ui.Auto, Ui.Auto, Ui.Auto);
         grid.Height = 30;
         grid.Margin = new Thickness(0, 6, 0, 0);
         if (collapsibleGroups)
@@ -375,6 +375,14 @@ public sealed class ServersPage : IPage
             var about = Ui.Text(About(sub), 11, null, sub.Problem.Length == 0 ? Ui.Tertiary : Ui.Brush(Tint.Orange));
             Ui.Tip(about, sub.Problem.Length == 0 ? sub.Host : sub.Problem);
             Ui.Place(grid, about, 2, 8);
+            if (sub.HasMore)
+            {
+                var more = new Button { Content = Ui.Glyph("\uE946", 12), Padding = new Thickness(6), Style = Ui.Style("SubtleButton") };
+                more.ToolTip = L.T("From the Provider");
+                System.Windows.Automation.AutomationProperties.SetName(more, L.T("From the Provider"));
+                more.Click += (_, _) => ShowMore(name);
+                Ui.Place(grid, more, 4, 8);
+            }
             FrameworkElement action;
             if (s.Updating.Contains(name)) action = Spinner.Running(16);
             else
@@ -384,7 +392,7 @@ public sealed class ServersPage : IPage
                 refresh.Click += (_, _) => UpdateSubscription(name);
                 action = refresh;
             }
-            Ui.Place(grid, action, 4, 8);
+            Ui.Place(grid, action, 5, sub.HasMore ? 2 : 8);
         }
         if (visuallyCollapsed && collapsedCounts.TryGetValue(name, out var count))
             Ui.Place(grid, Ui.Text(L.N("%d servers", count), 11, null, Ui.Tertiary), 3, 8);
@@ -403,6 +411,7 @@ public sealed class ServersPage : IPage
             var menu = new ContextMenu();
             menu.Items.Add(Ui.Item(L.T("Update Subscription"), () => UpdateSubscription(name)));
             menu.Items.Add(Ui.Item(L.T("Subscription Settings…"), () => EditSubscription(name)));
+            if (sub.HasMore) menu.Items.Add(Ui.Item(L.T("From the Provider"), () => ShowMore(name)));
             menu.Items.Add(new Separator());
             menu.Items.Add(Ui.Item(L.T("Delete Subscription…"), () => RemoveSubscription(name)));
             item.ContextMenu = menu;
@@ -420,6 +429,7 @@ public sealed class ServersPage : IPage
             else if (Format.Ago(sub.Updated) is { } ago) parts.Add(L.F("updated %@", ago));
         }
         if (sub.Total > 0) parts.Add(L.F("%@ of %@ used", Format.Amount(sub.Used), Format.Amount(sub.Total)));
+        if (sub.Reset > 0 && Format.Day(sub.Reset) is { } reset) parts.Add(L.F("traffic resets %@", reset));
         if (sub.Expire > 0 && Format.Day(sub.Expire) is { } until) parts.Add(L.F("until %@", until));
         return string.Join("  ·  ", parts);
     }
@@ -652,6 +662,37 @@ public sealed class ServersPage : IPage
             ? notDone
             : (failed.Count > 0 ? ((imported > 0 || maxEntries > 0) ? L.F("Imported %d, not imported %d", imported, failed.Count) : notDone) : L.F("Imported %d", imported));
         await Ui.Say(title, string.Join("\n\n", lines));
+    }
+
+    /// What the provider says about a subscription, and its links. They open
+    /// only from here, at a click.
+    async void ShowMore(string name)
+    {
+        var sub = A.S.View.Subscriptions.FirstOrDefault(x => x.Name == name);
+        if (sub is not { HasMore: true }) return;
+        var links = new List<(string Title, string Link)>();
+        if (sub.Support.Length > 0) links.Add((L.T("Support"), sub.Support));
+        if (sub.Page.Length > 0) links.Add((L.T("Provider’s Page"), sub.Page));
+        Func<Dialog, Task<bool>>? Open(int i) => i >= links.Count ? null : _ =>
+        {
+            if (Uri.TryCreate(links[i].Link, UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps)
+            {
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page.AbsoluteUri) { UseShellExecute = true }); }
+                catch (Exception) { }
+            }
+            return Task.FromResult(true);
+        };
+        await Dialogs.Show(new Dialog
+        {
+            Title = L.F("Subscription “%@”", name),
+            Content = Ui.Text(sub.Announce.Length > 0 ? sub.Announce : sub.Host, 14, null, null, wrap: true),
+            Primary = links.Count > 0 ? links[0].Title : null,
+            Secondary = links.Count > 1 ? links[1].Title : null,
+            OnPrimary = Open(0),
+            OnSecondary = Open(1),
+            Close = L.T("Close"),
+            PrimaryIsDefault = false,
+        });
     }
 
     async void EditSubscription(string name)

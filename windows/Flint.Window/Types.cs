@@ -35,6 +35,16 @@ public sealed class Subscription
     public string Agent { get; set; } = "";
     public int Every { get; set; }
     public string Skip { get; set; } = "";
+    /// When the traffic counts from zero again; 0 when not known.
+    public long Reset { get; set; }
+    /// The provider's text and its https links; the page may carry a token,
+    /// so its address is not shown.
+    public string Announce { get; set; } = "";
+    public string Support { get; set; } = "";
+    public string Page { get; set; } = "";
+
+    /// The provider said something beside the numbers.
+    public bool HasMore => Announce.Length > 0 || Support.Length > 0 || Page.Length > 0;
 }
 
 public sealed class EngineView

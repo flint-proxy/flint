@@ -4,6 +4,7 @@
 
 - All systems: servers whose TLS settings carry `show`, a flag Xray has only for REALITY, or keys left empty now import instead of being refused.
 - All systems: subscriptions of panels that limit devices (Remnawave with HWID) no longer import the panel's placeholder server, such as "App not supported", in place of the real ones. When the limit is reached, or a client name of your own keeps the device ID from being sent, Flint says so and keeps the servers it had.
+- All systems: a subscription now shows the day its traffic resets and has a **From the Provider** button with the provider's announcement and links to its support and its page, when the panel sends them (as Remnawave does). Links open only when you click them, and only `https` ones are kept. `flintctl sub list` prints the same, without the page, which may carry the token of the account, or a support link on the same host.
 
 ## [0.6.1] - 2026-12-27
 

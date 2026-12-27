@@ -141,6 +141,18 @@ namespace Flint {
         public string agent;
         public int every;
         public string skip;
+        /// When the traffic counts from zero again; 0 when not known.
+        public int64 reset;
+        /// The provider's text and its https links; the page may carry a
+        /// token, so its address is not shown.
+        public string announce;
+        public string support;
+        public string page;
+
+        /// The provider said something beside the numbers.
+        public bool has_more {
+            get { return announce != "" || support != "" || page != ""; }
+        }
 
         public Subscription.from_json (Json.Object o) {
             name = J.str (o, "name");
@@ -153,6 +165,10 @@ namespace Flint {
             agent = J.str (o, "agent");
             every = (int) J.num (o, "every");
             skip = J.str (o, "skip");
+            reset = J.num (o, "reset");
+            announce = J.str (o, "announce");
+            support = J.str (o, "support");
+            page = J.str (o, "page");
         }
     }
 

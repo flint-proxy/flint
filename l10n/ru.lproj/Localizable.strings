@@ -307,3 +307,8 @@
 "Group name" = "Название группы";
 "Move" = "Переместить";
 "Choose an existing group or type a new name. Leave empty for Added by Hand." = "Выберите существующую группу или введите новое название. Оставьте пустым для «Добавлены вручную».";
+"Close" = "Закрыть";
+"From the Provider" = "От провайдера";
+"Provider’s Page" = "Страница провайдера";
+"Support" = "Поддержка";
+"traffic resets %@" = "сброс трафика %@";

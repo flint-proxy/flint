@@ -72,6 +72,34 @@ public class Flint.Subscriptions : Object {
         });
     }
 
+    /// What the provider says about a subscription, and its links. They open
+    /// only from here, at a click.
+    public void show_more (string name) {
+        var sub = agent.s.view.subscription (name);
+        if (sub == null || !sub.has_more) {
+            return;
+        }
+        var dialog = new Adw.AlertDialog (L.f ("Subscription “%@”", name), sub.announce != "" ? sub.announce : sub.host);
+        dialog.body_use_markup = false;
+        dialog.add_response ("close", L.t ("Close"));
+        if (sub.support != "") {
+            dialog.add_response ("support", L.t ("Support"));
+        }
+        if (sub.page != "") {
+            dialog.add_response ("page", L.t ("Provider’s Page"));
+        }
+        dialog.default_response = "close";
+        dialog.close_response = "close";
+        Ui.choose.begin (dialog, (obj, res) => {
+            var answer = Ui.choose.end (res);
+            var link = answer == "support" ? sub.support : answer == "page" ? sub.page : "";
+            var window = page.view.get_root () as Gtk.Window;
+            if (link.has_prefix ("https://") && window != null) {
+                Ui.open_uri.begin (window, link);
+            }
+        });
+    }
+
     public void edit (string name) {
         var sub = agent.s.view.subscription (name);
         if (sub == null) {
