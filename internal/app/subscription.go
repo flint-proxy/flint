@@ -50,7 +50,7 @@ func subscriptions(state store.State) []Subscription {
 	for _, sub := range state.Subscriptions {
 		view := Subscription{Name: sub.Name, Used: sub.Used, Total: sub.Total, Expire: sub.Expire, Problem: sub.Problem,
 			Agent: sub.Agent, Every: sub.Every, Skip: sub.Skip,
-			Announce: sub.Announce, Support: webLink(sub.Support), Page: webLink(sub.Page)}
+			Announce: cleanAnnounce(sub.Announce), Support: webLink(sub.Support), Page: webLink(sub.Page)}
 		if sub.Reset > time.Now().Unix() {
 			view.Reset = sub.Reset
 		}
@@ -257,6 +257,11 @@ func cleanAnnounce(s string) string {
 	if !utf8.ValidString(s) {
 		return ""
 	}
+	// A header may hold megabytes; the limits below need no more than this.
+	cut := len(s) > 16<<10
+	if cut {
+		s = strings.ToValidUTF8(s[:16<<10], "")
+	}
 	s = strings.Map(func(r rune) rune {
 		switch {
 		case r == '\n', r == '\u200d': // the joiner holds emoji together
@@ -279,9 +284,8 @@ func cleanAnnounce(s string) string {
 		}
 		lines = append(lines, line)
 	}
-	cut := len(lines) > announceLines
-	if cut {
-		lines = lines[:announceLines]
+	if len(lines) > announceLines {
+		lines, cut = lines[:announceLines], true
 	}
 	runes := []rune(strings.Join(lines, "\n"))
 	if len(runes) > announceRunes {
@@ -512,8 +516,11 @@ func EditSubscription(st *store.Store, name, address, agent string, every int, s
 			return say.Errorf("no subscription %q", name)
 		}
 		sub := &state.Subscriptions[i]
-		if address != "" {
+		if address != "" && address != sub.URL {
 			sub.URL = address
+			// What the old address said is not of the new one.
+			sub.Used, sub.Total, sub.Expire, sub.Reset = 0, 0, 0, 0
+			sub.Announce, sub.Support, sub.Page = "", "", ""
 		}
 		sub.Agent, sub.Every, sub.Skip = agent, every, strings.TrimSpace(skip)
 		return nil

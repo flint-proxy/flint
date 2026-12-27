@@ -93,7 +93,7 @@ public class Flint.Subscriptions : Object {
         Ui.choose.begin (dialog, (obj, res) => {
             var answer = Ui.choose.end (res);
             var link = answer == "support" ? sub.support : answer == "page" ? sub.page : "";
-            var window = page.get_root () as Gtk.Window;
+            var window = page.view.get_root () as Gtk.Window;
             if (link.has_prefix ("https://") && window != null) {
                 Ui.open_uri.begin (window, link);
             }

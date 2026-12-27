@@ -7,11 +7,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/oviron/flint/internal/app"
 	"github.com/oviron/flint/internal/build"
@@ -358,15 +360,26 @@ func cmdSub(st *store.Store, args []string) error {
 
 // listSubscriptions writes what is known of each subscription. The address and
 // the provider's page are left out: they may carry the token of the account.
+// So is a support link that is the page, or on the host of the subscription.
 func listSubscriptions(w io.Writer, subs []app.Subscription) {
 	day := func(unix int64) string { return time.Unix(unix, 0).Format(time.DateOnly) }
+	// Names and errors may hold what a provider sent: nothing that moves the
+	// cursor of a terminal goes through.
+	plain := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if unicode.In(r, unicode.Cc, unicode.Cf) {
+				return ' '
+			}
+			return r
+		}, s)
+	}
 	for _, sub := range subs {
-		fmt.Fprintf(w, "%s\t%s\n", sub.Name, sub.Host)
+		fmt.Fprintf(w, "%s\t%s\n", plain(sub.Name), plain(sub.Host))
 		if sub.Updated > 0 {
 			fmt.Fprintf(w, "  updated: %s\n", time.Unix(sub.Updated, 0).Format("2006-01-02 15:04"))
 		}
 		if sub.Problem != "" {
-			fmt.Fprintf(w, "  the last update failed: %s\n", sub.Problem)
+			fmt.Fprintf(w, "  the last update failed: %s\n", plain(sub.Problem))
 		}
 		if sub.Total > 0 {
 			fmt.Fprintf(w, "  traffic: %.2f of %.2f GB used\n", float64(sub.Used)/1e9, float64(sub.Total)/1e9)
@@ -377,7 +390,7 @@ func listSubscriptions(w io.Writer, subs []app.Subscription) {
 		if sub.Expire > 0 {
 			fmt.Fprintf(w, "  until: %s\n", day(sub.Expire))
 		}
-		if sub.Support != "" {
+		if u, err := url.Parse(sub.Support); err == nil && sub.Support != "" && sub.Support != sub.Page && !strings.EqualFold(u.Host, sub.Host) {
 			fmt.Fprintf(w, "  support: %s\n", sub.Support)
 		}
 		if sub.Announce != "" {
