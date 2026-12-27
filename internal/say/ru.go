@@ -59,9 +59,11 @@ var ru = map[string]string{
 	"the change runs but was not saved: %w":                                          "изменение работает, но не сохранено: %w",
 
 	// Subscriptions.
-	"the address does not read as one":                                                         "это не похоже на адрес",
-	"the provider did not answer: %w":                                                          "провайдер не ответил: %w",
-	"the provider answered %s":                                                                 "провайдер ответил: %s",
+	"the address does not read as one": "это не похоже на адрес",
+	"the provider did not answer: %w":  "провайдер не ответил: %w",
+	"the provider answered %s":         "провайдер ответил: %s",
+	"the provider limits devices and wants a device ID, which is not sent with a client name of your own: clear the name in the settings of the subscription": "провайдер ограничивает число устройств и требует ID устройства, а со своим именем клиента он не отправляется: очистите имя в настройках подписки",
+	"the limit of devices of this subscription is reached: remove one at the provider":                                                                        "достигнут лимит устройств этой подписки: удалите одно из них у провайдера",
 	"the answer broke off: %w":                                                                 "ответ оборвался: %w",
 	"a subscription address starts with https://":                                              "адрес подписки начинается с https://",
 	"encrypted happ://crypt links are not supported":                                           "зашифрованные ссылки happ://crypt не поддерживаются",

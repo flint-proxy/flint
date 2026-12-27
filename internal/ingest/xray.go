@@ -201,6 +201,7 @@ func xrayHysteria2(o *object) map[string]any {
 					t.fail("fingerprint", say.Errorf("fingerprint %q has no known counterpart in the core", fp))
 				}
 			}
+			skipIdleTLS(t)
 		}
 	default:
 		st.fail("security", say.Errorf("security %q is not supported for hysteria2", sec))

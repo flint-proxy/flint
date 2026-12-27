@@ -176,3 +176,22 @@ func TestParseAllFullXrayDeduplicatesAndRefusesUnknownFields(t *testing.T) {
 		t.Fatalf("expected refusal naming sockopt, got servers=%d refused=%v entries=%d", len(servers), refused, entries)
 	}
 }
+
+// Remnawave writes enableSessionResumption into the TLS of every server.
+func TestXrayHysteria2IdleTLSKeys(t *testing.T) {
+	config := func(extra string) string {
+		return `{"remarks":"Hy","outbounds":[{"tag":"proxy","protocol":"hysteria","settings":{"address":"hy.example","port":443,"version":2},
+		  "streamSettings":{"network":"hysteria","security":"tls","hysteriaSettings":{"version":2,"auth":"pw"},
+		  "tlsSettings":{"serverName":"hy.example"` + extra + `}}}]}`
+	}
+	servers, refused, _ := ParseAll(config(`,"show":true,"rejectUnknownSni":false,"enableSessionResumption":false,"certificates":[],"echConfigList":""`))
+	if len(servers) != 1 || len(refused) != 0 {
+		t.Fatalf("servers = %+v, refused = %+v", servers, refused)
+	}
+	if servers, _, _ := ParseAll(config(`,"show":""`)); len(servers) != 1 {
+		t.Error("Xray reads no show here, whatever it holds")
+	}
+	if servers, _, _ := ParseAll(config(`,"pinnedPeerCertSha256":"ab"`)); len(servers) != 0 {
+		t.Error("a pinned certificate was dropped")
+	}
+}

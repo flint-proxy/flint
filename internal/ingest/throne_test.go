@@ -338,3 +338,24 @@ func TestXHTTPDownloadSettingsRefused(t *testing.T) {
 	}
 	wantError(t, split("stream-one", down+`}`), "stream-one")
 }
+
+// Xray's TLS has no `show`, that is a flag of REALITY; panels hand it over all
+// the same, next to keys left at nothing.
+func TestTLSKeysThatSayNothing(t *testing.T) {
+	const idle = `"show":true,"rejectUnknownSni":true,"masterKeyLog":"","certificates":[],"enableSessionResumption":false,"echConfigList":null`
+	want := mustImport(t, split("auto", `{"address":"down.example","port":443,"network":"xhttp","security":"tls",
+	  "tlsSettings":{"serverName":"cdn.example"}}`))
+	got := mustImport(t, split("auto", `{"address":"down.example","port":443,"network":"xhttp","security":"tls","sockopt":{},
+	  "tlsSettings":{"serverName":"cdn.example",`+idle+`}}`))
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %#v\nwant %#v", got, want)
+	}
+	mustImport(t, strings.Replace(split("auto", "null"), `"shortId":"ab"`, `"shortId":"ab","show":true,"mldsa65Verify":"","masterKeyLog":""`, 1))
+
+	for field, value := range map[string]string{
+		"pinnedPeerCertSha256": `"ab"`, "echConfigList": `"ech.example+https://dns.example"`, "enableSessionResumption": "true",
+	} {
+		wantError(t, split("auto", `{"address":"down.example","port":443,"network":"xhttp","security":"tls",
+		  "tlsSettings":{"serverName":"cdn.example","`+field+`":`+value+`}}`), "tlsSettings."+field)
+	}
+}
