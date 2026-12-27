@@ -123,72 +123,7 @@ func xrayVless(o *object) map[string]any {
 	}
 
 	st := o.obj("streamSettings")
-	fingerprint := func(t *object, fallback string) string {
-		name := t.str("fingerprint")
-		if name == "" {
-			return fallback
-		}
-		mapped, ok := mapFingerprint(name)
-		if !ok {
-			t.fail("fingerprint", say.Errorf("fingerprint %q has no known counterpart in the core", name))
-		}
-		return mapped
-	}
-	switch sec := st.str("security"); sec {
-	case "reality":
-		r := st.obj("realitySettings")
-		p["tls"] = true
-		p["servername"] = r.str("serverName")
-		fp := fingerprint(r, fingerprints["chrome"])
-		p["client-fingerprint"] = fp
-		key := r.str("password")
-		if key == "" && r.has("publicKey") {
-			key = r.str("publicKey")
-		}
-		if key == "" {
-			r.fail("publicKey", say.New("a REALITY profile needs the public key"))
-		}
-		opts := map[string]any{"public-key": key}
-		if sid := r.strOrInt("shortId"); sid != "" {
-			opts["short-id"] = sid
-		}
-		if carriesMLKEM[fp] {
-			opts["support-x25519mlkem768"] = true
-		}
-		p["reality-opts"] = opts
-		// The path of the first request to the cover site and Xray's debug flag;
-		// neither changes the tunnel the core opens.
-		if r.has("spiderX") {
-			r.str("spiderX")
-		}
-		if r.has("show") {
-			r.boolean("show")
-		}
-	case "tls":
-		t := st.obj("tlsSettings")
-		p["tls"] = true
-		if sni := t.str("serverName"); sni != "" {
-			p["servername"] = sni
-		}
-		if fp := fingerprint(t, ""); fp != "" {
-			p["client-fingerprint"] = fp
-		}
-		if alpn := t.strs("alpn"); len(alpn) > 0 {
-			p["alpn"] = alpn
-		}
-		if t.has("allowInsecure") && t.boolean("allowInsecure") {
-			p["skip-cert-verify"] = true
-		}
-		if names := t.str("verifyPeerCertByName"); names != "" {
-			if strings.Contains(names, ",") {
-				t.fail("verifyPeerCertByName", say.New("the core checks the certificate against one name, this profile lists several"))
-			}
-			p["name-cert-verify"] = names
-		}
-	case "", "none":
-	default:
-		st.fail("security", say.Errorf("security %q is not supported", sec))
-	}
+	xraySecurity(st, p)
 
 	switch network := st.str("network"); network {
 	case "xhttp":
@@ -272,6 +207,76 @@ func xrayVless(o *object) map[string]any {
 		}
 	}
 	return p
+}
+
+// xraySecurity reads the TLS or REALITY of a stream into the keys of p.
+func xraySecurity(st *object, p map[string]any) {
+	fingerprint := func(t *object, fallback string) string {
+		name := t.str("fingerprint")
+		if name == "" {
+			return fallback
+		}
+		mapped, ok := mapFingerprint(name)
+		if !ok {
+			t.fail("fingerprint", say.Errorf("fingerprint %q has no known counterpart in the core", name))
+		}
+		return mapped
+	}
+	switch sec := st.str("security"); sec {
+	case "reality":
+		r := st.obj("realitySettings")
+		p["tls"] = true
+		p["servername"] = r.str("serverName")
+		fp := fingerprint(r, fingerprints["chrome"])
+		p["client-fingerprint"] = fp
+		key := r.str("password")
+		if key == "" && r.has("publicKey") {
+			key = r.str("publicKey")
+		}
+		if key == "" {
+			r.fail("publicKey", say.New("a REALITY profile needs the public key"))
+		}
+		opts := map[string]any{"public-key": key}
+		if sid := r.strOrInt("shortId"); sid != "" {
+			opts["short-id"] = sid
+		}
+		if carriesMLKEM[fp] {
+			opts["support-x25519mlkem768"] = true
+		}
+		p["reality-opts"] = opts
+		// The path of the first request to the cover site and Xray's debug flag;
+		// neither changes the tunnel the core opens.
+		if r.has("spiderX") {
+			r.str("spiderX")
+		}
+		if r.has("show") {
+			r.boolean("show")
+		}
+	case "tls":
+		t := st.obj("tlsSettings")
+		p["tls"] = true
+		if sni := t.str("serverName"); sni != "" {
+			p["servername"] = sni
+		}
+		if fp := fingerprint(t, ""); fp != "" {
+			p["client-fingerprint"] = fp
+		}
+		if alpn := t.strs("alpn"); len(alpn) > 0 {
+			p["alpn"] = alpn
+		}
+		if t.has("allowInsecure") && t.boolean("allowInsecure") {
+			p["skip-cert-verify"] = true
+		}
+		if names := t.str("verifyPeerCertByName"); names != "" {
+			if strings.Contains(names, ",") {
+				t.fail("verifyPeerCertByName", say.New("the core checks the certificate against one name, this profile lists several"))
+			}
+			p["name-cert-verify"] = names
+		}
+	case "", "none":
+	default:
+		st.fail("security", say.Errorf("security %q is not supported", sec))
+	}
 }
 
 var xhttpExtra = map[string]string{
@@ -373,79 +378,18 @@ func xhttpOpts(x *object) map[string]any {
 	opts["path"] = path
 	host, mode := x.str("host"), x.str("mode")
 
-	// Without a pool mihomo opens a connection per session, where Xray applies
-	// its xmux defaults; a CDN in front then cuts a long upload. So a profile
-	// with no xmux gets Xray's defaults spelled out.
-	reuse := map[string]any{
-		"max-concurrency":     "16-32",
-		"max-connections":     "0",
-		"c-max-reuse-times":   "0",
-		"h-max-request-times": "600-900",
-		"h-max-reusable-secs": "1800-3000",
-		"h-keep-alive-period": 0,
-	}
+	reuse := xrayPool()
 	if _, ok := x.get("extra"); ok {
 		e := x.obj("extra")
-		// Throne repeats host and mode inside extra.
-		same := func(key, top string) string {
-			if !e.has(key) {
-				return top
-			}
-			v := e.str(key)
-			if top != "" && v != top {
-				e.fail(key, say.Errorf("extra.%s %q contradicts %q", key, v, top))
-			}
-			return v
+		host, mode = sameInExtra(e, "host", host), sameInExtra(e, "mode", mode)
+		for key, value := range xhttpExtras(e) {
+			opts[key] = value
 		}
-		host, mode = same("host", host), same("mode", mode)
-		for from, to := range xhttpExtra {
-			if !e.has(from) {
-				continue
-			}
-			if from == "noGRPCHeader" {
-				opts[to] = e.boolean(from)
-				continue
-			}
-			v := e.scalar(from)
-			if rangeKeys[from] && !isRange(v) {
-				e.fail(from, say.New("expected a number or a range like 100-1000"))
-				continue
-			}
-			// Xray reads a zero here as its default; the core refuses it or
-			// pads with nothing.
-			if zeroMeansDefault[from] && isZero(v) {
-				continue
-			}
-			if rangeKeys[from] {
-				v = canonicalRange(v)
-			}
-			opts[to] = v
-		}
-		if e.has("xmux") {
-			m := e.obj("xmux")
-			// A partly set xmux turns the defaults of its other keys off in
-			// Xray; one with nothing but zeros keeps them.
-			set := map[string]any{}
-			for from, to := range xmuxKeys {
-				if !m.has(from) {
-					continue
-				}
-				v := m.scalar(from)
-				if !isRange(v) {
-					m.fail(from, say.New("expected a number or a range like 100-1000"))
-					continue
-				}
-				set[to] = fmt.Sprint(v)
-			}
-			if m.has("hKeepAlivePeriod") {
-				set["h-keep-alive-period"] = m.num("hKeepAlivePeriod")
-			}
-			allZero := true
-			for _, v := range set {
-				allZero = allZero && isZero(v)
-			}
-			if !allZero {
-				reuse = set
+		reuse = xhttpReuse(e)
+		if _, ok := e.get("downloadSettings"); ok {
+			opts["download-settings"] = xhttpDownload(e.obj("downloadSettings"), opts)
+			if mode == "stream-one" {
+				e.fail("downloadSettings", say.New("cannot be used in the stream-one mode"))
 			}
 		}
 	}
@@ -457,6 +401,172 @@ func xhttpOpts(x *object) map[string]any {
 	}
 	opts["reuse-settings"] = reuse
 	return opts
+}
+
+// xrayPool is what Xray does with no xmux. Without a pool mihomo opens a
+// connection per session; a CDN in front then cuts a long upload. So a profile
+// with no xmux gets Xray's defaults spelled out.
+func xrayPool() map[string]any {
+	return map[string]any{
+		"max-concurrency":     "16-32",
+		"max-connections":     "0",
+		"c-max-reuse-times":   "0",
+		"h-max-request-times": "600-900",
+		"h-max-reusable-secs": "1800-3000",
+		"h-keep-alive-period": 0,
+	}
+}
+
+// sameInExtra reads host or mode, which Throne repeats inside extra.
+func sameInExtra(e *object, key, top string) string {
+	if !e.has(key) {
+		return top
+	}
+	v := e.str(key)
+	if top != "" && v != top {
+		e.fail(key, say.Errorf("extra.%s %q contradicts %q", key, v, top))
+	}
+	return v
+}
+
+// xhttpServerOnly are the keys of extra only a server reads. Panels hand the
+// client the server's whole extra; Xray's client ignores them too.
+var xhttpServerOnly = []string{"scStreamUpServerSecs", "scMaxBufferedPosts", "noSSEHeader", "serverMaxHeaderBytes"}
+
+// xhttpExtras reads the plain keys of extra, under the names of the core.
+func xhttpExtras(e *object) map[string]any {
+	opts := map[string]any{}
+	for _, key := range xhttpServerOnly {
+		if e.has(key) {
+			e.scalar(key)
+		}
+	}
+	for from, to := range xhttpExtra {
+		if !e.has(from) {
+			continue
+		}
+		if from == "noGRPCHeader" {
+			opts[to] = e.boolean(from)
+			continue
+		}
+		v := e.scalar(from)
+		if rangeKeys[from] && !isRange(v) {
+			e.fail(from, say.New("expected a number or a range like 100-1000"))
+			continue
+		}
+		// Xray reads a zero here as its default; the core refuses it or
+		// pads with nothing.
+		if zeroMeansDefault[from] && isZero(v) {
+			continue
+		}
+		if rangeKeys[from] {
+			v = canonicalRange(v)
+		}
+		opts[to] = v
+	}
+	return opts
+}
+
+// xhttpReuse reads xmux, the connection pool.
+func xhttpReuse(e *object) map[string]any {
+	if !e.has("xmux") {
+		return xrayPool()
+	}
+	m := e.obj("xmux")
+	// A partly set xmux turns the defaults of its other keys off in
+	// Xray; one with nothing but zeros keeps them.
+	set := map[string]any{}
+	for from, to := range xmuxKeys {
+		if !m.has(from) {
+			continue
+		}
+		v := m.scalar(from)
+		if !isRange(v) {
+			m.fail(from, say.New("expected a number or a range like 100-1000"))
+			continue
+		}
+		set[to] = fmt.Sprint(v)
+	}
+	if m.has("hKeepAlivePeriod") {
+		set["h-keep-alive-period"] = m.num("hKeepAlivePeriod")
+	}
+	for _, v := range set {
+		if !isZero(v) {
+			return set
+		}
+	}
+	return xrayPool()
+}
+
+// paddingDefaults are the values Xray uses for the padding keys left out.
+var paddingDefaults = map[string]any{
+	"x-padding-bytes":     "100-1000",
+	"x-padding-obfs-mode": false,
+	"x-padding-key":       "x_padding",
+	"x-padding-header":    "X-Padding",
+	"x-padding-placement": "queryInHeader",
+	"x-padding-method":    "repeat-x",
+}
+
+// xhttpDownload reads downloadSettings: the server and the stream the download
+// half of a connection takes. upload is what was read of the upload half.
+//
+// In Xray this is a stream of its own that takes nothing from the upload half,
+// while the core fills what is left out from there. So every key is written,
+// the empty ones too: an upload over REALITY would otherwise turn a download
+// over plain TLS into REALITY.
+func xhttpDownload(d *object, upload map[string]any) map[string]any {
+	p := map[string]any{
+		"server": d.str("address"), "port": d.num("port"),
+		"tls": false, "servername": "", "alpn": []string{}, "client-fingerprint": "",
+		"skip-cert-verify": false, "name-cert-verify": "",
+		"reality-opts": map[string]any{"public-key": ""},
+	}
+	if p["server"] == "" {
+		d.fail("address", say.New("is missing"))
+	}
+	if !validPort(p["port"]) {
+		d.fail("port", say.Errorf("server port %v is not a port", p["port"]))
+	}
+	if network := d.str("network"); network != "xhttp" {
+		d.fail("network", say.Errorf("transport %q is not supported", network))
+	}
+	xraySecurity(d, p)
+
+	path, host, reuse := "", "", xrayPool()
+	if d.has("xhttpSettings") {
+		x := d.obj("xhttpSettings")
+		path, host = x.str("path"), x.str("host")
+		// The mode is that of the upload; a download has only one.
+		mode := x.str("mode")
+		if _, ok := x.get("extra"); ok {
+			e := x.obj("extra")
+			host = sameInExtra(e, "host", host)
+			sameInExtra(e, "mode", mode)
+			// The core pads both halves alike. The other keys are about
+			// sending, which this half does not do.
+			extras := xhttpExtras(e)
+			for from, to := range xhttpExtra {
+				ours, isPadding := paddingDefaults[to]
+				value, has := extras[to]
+				if !isPadding || !has {
+					continue
+				}
+				if set, ok := upload[to]; ok {
+					ours = set
+				}
+				if value != ours {
+					e.fail(from, say.New("differs from the upload, and the core has one value for both"))
+				}
+			}
+			reuse = xhttpReuse(e)
+		}
+	}
+	if path == "" {
+		path = "/"
+	}
+	p["path"], p["host"], p["reuse-settings"] = path, host, reuse
+	return p
 }
 
 func singTLS(o *object, p map[string]any) {
@@ -696,7 +806,7 @@ var allowed = map[string]any{
 		"path": nil, "headers": map[string]any{"Host": nil},
 		"max-early-data": nil, "early-data-header-name": nil,
 	},
-	"reality-opts": map[string]any{"public-key": nil, "short-id": nil, "support-x25519mlkem768": nil},
+	"reality-opts": allowedReality,
 	"grpc-opts":    map[string]any{"grpc-service-name": nil},
 	"xhttp-opts": map[string]any{
 		"path": nil, "host": nil, "mode": nil,
@@ -704,11 +814,22 @@ var allowed = map[string]any{
 		"x-padding-header": nil, "x-padding-placement": nil, "x-padding-method": nil,
 		"uplink-http-method": nil, "uplink-data-placement": nil, "uplink-data-key": nil,
 		"sc-max-each-post-bytes": nil, "sc-min-posts-interval-ms": nil, "no-grpc-header": nil,
-		"reuse-settings": map[string]any{
-			"max-concurrency": nil, "max-connections": nil, "c-max-reuse-times": nil,
-			"h-max-request-times": nil, "h-max-reusable-secs": nil, "h-keep-alive-period": nil,
+		"reuse-settings": allowedReuse,
+		"download-settings": map[string]any{
+			"server": nil, "port": nil, "path": nil, "host": nil,
+			"tls": nil, "servername": nil, "alpn": nil, "client-fingerprint": nil,
+			"skip-cert-verify": nil, "name-cert-verify": nil,
+			"reality-opts":   allowedReality,
+			"reuse-settings": allowedReuse,
 		},
 	},
+}
+
+var allowedReality = map[string]any{"public-key": nil, "short-id": nil, "support-x25519mlkem768": nil}
+
+var allowedReuse = map[string]any{
+	"max-concurrency": nil, "max-connections": nil, "c-max-reuse-times": nil,
+	"h-max-request-times": nil, "h-max-reusable-secs": nil, "h-keep-alive-period": nil,
 }
 
 var serverTypes = map[string]bool{"vless": true, "tuic": true, "hysteria2": true, "trojan": true, "ss": true, "vmess": true}

@@ -31,4 +31,9 @@ func TestAdaptFingerprint(t *testing.T) {
 	if proxy["client-fingerprint"] != want {
 		t.Errorf("the %s core runs chrome155 as %v, want %s", cores.Self().Line, proxy["client-fingerprint"], want)
 	}
+	download := map[string]any{"client-fingerprint": "chrome155"}
+	adaptFingerprint(map[string]any{"xhttp-opts": map[string]any{"download-settings": download}})
+	if download["client-fingerprint"] != want {
+		t.Errorf("the download half runs chrome155 as %v, want %s", download["client-fingerprint"], want)
+	}
 }
