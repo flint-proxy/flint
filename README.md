@@ -251,11 +251,10 @@ The script builds for the machine it runs on (x86_64 or aarch64); it does not cr
 
 See [AGENTS.md](AGENTS.md) for repository layout, architecture invariants, and CI checks.
 
-**Releasing:** add the version notes to [CHANGELOG.md](CHANGELOG.md), tag `vX.Y.Z`, push the tag so `release.yml` builds and attests all artifacts, then verify provenance and sign `SHA256SUMS` from the maintainer's Mac:
+**Releasing:** add the version notes to [CHANGELOG.md](CHANGELOG.md), tag `vX.Y.Z`, push the tag and `release.yml` builds, attests, signs and publishes everything:
 
 ```sh
 git tag -a v0.1.0 -m v0.1.0 && git push origin v0.1.0
-make sign-release TAG=v0.1.0
 ```
 
 </details>

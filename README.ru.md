@@ -251,11 +251,10 @@ linux/build.sh --package   # ещё и пакеты deb, rpm, а на x86_64 и 
 
 Подробности структуры, ограничений и проверок — в [AGENTS.md](AGENTS.md).
 
-**Выпуск релиза:** добавьте описание версии в [CHANGELOG.md](CHANGELOG.md), поставьте тег `vX.Y.Z` и отправьте его (workflow `release.yml` соберёт все платформы и создаст аттестации), затем подпишите `SHA256SUMS` на Mac с ключом в Keychain:
+**Выпуск релиза:** добавьте описание версии в [CHANGELOG.md](CHANGELOG.md), поставьте тег `vX.Y.Z` и отправьте его — workflow `release.yml` сам соберёт все платформы, создаст аттестации, подпишет и опубликует релиз:
 
 ```sh
 git tag -a v0.1.0 -m v0.1.0 && git push origin v0.1.0
-make sign-release TAG=v0.1.0
 ```
 
 </details>

@@ -5,7 +5,7 @@ name: core-release
 # (internal/cores). The tag is what scripts/cores.sh release says. The release
 # is never the latest one: copies of Flint follow that for their own updates.
 # The release keys are secrets of the core-signing environment, which only the
-# core-* tags may use, and one job here reads them.
+# core-* and v* tags may use, and one job here reads them.
 on:
   push:
     tags: ['core-*']

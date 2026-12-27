@@ -3,11 +3,11 @@
 // it to the system to install.
 //
 // A release carries SHA256SUMS and SHA256SUMS.sig, an Ed25519 signature of
-// the sums made with the project's key ("make sign-release", on the
-// maintainer's computer; core-release.yml signs the cores). The app
-// trusts a file only when the signature checks against the key built into it
-// and the file's hash is the one the sums name: HTTPS and GitHub alone would
-// let anyone who can change a release's files hand out another program.
+// the sums that release.yml makes with the project's key (core-release.yml
+// signs the cores). The app trusts a file only when the signature checks
+// against the key built into it and the file's hash is the one the sums
+// name: HTTPS and GitHub alone would let anyone who can change a release's
+// files hand out another program.
 package update
 
 import (
