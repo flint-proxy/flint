@@ -4,7 +4,7 @@
 //
 // A release carries SHA256SUMS and SHA256SUMS.sig, an Ed25519 signature of
 // the sums made with the project's key ("make sign-release", on the
-// maintainer's computer: the key is not given to CI). The app
+// maintainer's computer; core-release.yml signs the cores). The app
 // trusts a file only when the signature checks against the key built into it
 // and the file's hash is the one the sums name: HTTPS and GitHub alone would
 // let anyone who can change a release's files hand out another program.
@@ -37,7 +37,8 @@ import (
 const Repo = "oviron/flint"
 
 // PublicKey is the project's Ed25519 key, base64, that signs the sums of
-// every release. The private half stays in the maintainer's keychain.
+// every release. The private half is in the maintainer's keychain
+// and in the core-signing environment of the repository.
 const PublicKey = "HnFXzGzU8cO/aOglkDdKzBJ42mI7a3aZ7RjgdRx5P84="
 
 // MLDSA65PublicKey is the project's ML-DSA-65 public key, base64, paired with

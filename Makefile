@@ -95,8 +95,8 @@ version:
 # and adds the signature to the release: the app installs only what it signs.
 # The sums are signed only once GitHub attests the release workflow made them
 # from the tag.
-# The key never leaves the keychain for CI.  make sign-release TAG=v0.4.0
-# A core release is signed the same way: TAG=core-1.4
+#   make sign-release TAG=v0.4.0
+# core-release.yml signs a core release itself; TAG=core-1.4 signs it again.
 sign-release:
 	@test -n "$(TAG)" || { echo "make sign-release TAG=vX.Y.Z | core-API.SERIAL"; exit 1; }
 	mkdir -p dist/sign
