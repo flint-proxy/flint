@@ -96,7 +96,8 @@ version:
 # The sums are signed only once GitHub attests the release workflow made them
 # from the tag.
 #   make sign-release TAG=v0.4.0
-# core-release.yml signs a core release itself; TAG=core-1.4 signs it again.
+# release.yml and core-release.yml sign their releases themselves; this signs
+# one again, TAG=core-1.4 too, with the keys in the keychain.
 sign-release:
 	@test -n "$(TAG)" || { echo "make sign-release TAG=vX.Y.Z | core-API.SERIAL"; exit 1; }
 	mkdir -p dist/sign

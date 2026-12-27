@@ -25,7 +25,8 @@ it was installed with.
 That core is the built-in one, or a core of another line the person chose
 (see [Cores](README.md#cores)). The app downloads such a core only from the
 release of its own version, with `SHA256SUMS` signed by both the Ed25519 and
-the ML-DSA-65 release keys, whose private halves never reach CI. The helper
+the ML-DSA-65 release keys, whose private halves only the signing jobs of the
+release workflows can read, on `v*` and `core-*` tags. The helper
 installer, running as administrator, does not trust the app's copy: it reads
 the downloaded archive and the signed sums once, checks both signatures
 against the keys built into it, that the sums name this version's file of
