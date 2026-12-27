@@ -285,10 +285,9 @@ func xraySecurity(st *object, p map[string]any) {
 // is a flag of REALITY, which Xray's TLS does not have, and rejectUnknownSni is
 // for a server; panels hand both to the client.
 func skipIdleTLS(t *object) {
-	for _, key := range []string{"show", "rejectUnknownSni"} {
-		if t.has(key) {
-			t.boolean(key)
-		}
+	t.get("show")
+	if t.has("rejectUnknownSni") {
+		t.boolean("rejectUnknownSni")
 	}
 	t.skipEmpty()
 }

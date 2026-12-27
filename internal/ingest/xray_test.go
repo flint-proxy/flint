@@ -188,6 +188,9 @@ func TestXrayHysteria2IdleTLSKeys(t *testing.T) {
 	if len(servers) != 1 || len(refused) != 0 {
 		t.Fatalf("servers = %+v, refused = %+v", servers, refused)
 	}
+	if servers, _, _ := ParseAll(config(`,"show":""`)); len(servers) != 1 {
+		t.Error("Xray reads no show here, whatever it holds")
+	}
 	if servers, _, _ := ParseAll(config(`,"pinnedPeerCertSha256":"ab"`)); len(servers) != 0 {
 		t.Error("a pinned certificate was dropped")
 	}
