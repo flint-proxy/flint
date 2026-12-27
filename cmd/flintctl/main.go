@@ -390,7 +390,7 @@ func listSubscriptions(w io.Writer, subs []app.Subscription) {
 		if sub.Expire > 0 {
 			fmt.Fprintf(w, "  until: %s\n", day(sub.Expire))
 		}
-		if u, err := url.Parse(sub.Support); err == nil && sub.Support != "" && sub.Support != sub.Page && !strings.EqualFold(u.Host, sub.Host) {
+		if u, err := url.Parse(sub.Support); err == nil && sub.Support != "" && sub.Support != sub.Page && !strings.EqualFold(u.Hostname(), (&url.URL{Host: sub.Host}).Hostname()) {
 			fmt.Fprintf(w, "  support: %s\n", sub.Support)
 		}
 		if sub.Announce != "" {

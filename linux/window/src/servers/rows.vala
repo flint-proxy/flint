@@ -109,7 +109,7 @@ namespace Flint {
             about = Ui.label ("", { "dim-label", "caption" });
             about.hexpand = true;
             about.ellipsize = Pango.EllipsizeMode.END;
-            more = new Gtk.Button.from_icon_name ("dialog-information-symbolic");
+            more = new Gtk.Button.from_icon_name ("help-about-symbolic");
             more.add_css_class ("flat");
             more.add_css_class ("circular");
             more.valign = Gtk.Align.CENTER;
