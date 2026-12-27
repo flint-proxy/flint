@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- All systems: servers and subscriptions with a separate XHTTP download server (`downloadSettings`) now import, from Xray and Throne profiles, `vless://` links and Clash configs, instead of being refused. Settings of `extra` that only a server reads, such as `scStreamUpServerSecs`, no longer stop an import.
+- All systems: the helper is installed again after this update.
+
 ## [0.6.0] - 2026-12-27
 
 Cores that update on their own.

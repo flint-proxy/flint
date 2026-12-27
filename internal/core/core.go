@@ -59,14 +59,24 @@ func Apply(homeDir string, config []byte) error {
 // lacks the name gets the one it was made from, chrome, and says so in its
 // log. A name with no such counterpart is left for the core to refuse.
 func adaptFingerprint(proxy map[string]any) {
-	name, _ := proxy["client-fingerprint"].(string)
+	adaptFingerprintOf(proxy, proxy["name"])
+	// The download half of XHTTP has a fingerprint of its own.
+	if opts, ok := proxy["xhttp-opts"].(map[string]any); ok {
+		if download, ok := opts["download-settings"].(map[string]any); ok {
+			adaptFingerprintOf(download, proxy["name"])
+		}
+	}
+}
+
+func adaptFingerprintOf(fields map[string]any, server any) {
+	name, _ := fields["client-fingerprint"].(string)
 	if name == "" || name == "none" || knownFingerprint(name) {
 		return
 	}
 	base := strings.TrimRight(name, "0123456789")
 	if base != name && knownFingerprint(base) {
-		proxy["client-fingerprint"] = base
-		log.Warnln("[Flint] this core has no fingerprint %s; %v uses %s", name, proxy["name"], base)
+		fields["client-fingerprint"] = base
+		log.Warnln("[Flint] this core has no fingerprint %s; %v uses %s", name, server, base)
 	}
 }
 

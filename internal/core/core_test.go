@@ -33,6 +33,17 @@ func TestTheCoreTakesWhatTheImporterWrites(t *testing.T) {
 	} else {
 		_ = proxy.Close()
 	}
+	// The two halves of XHTTP with different security: the core must not take
+	// the REALITY of the upload for a download over TLS.
+	split, err := ingest.FromThrone(`{"protocol":"vless","tag":"split","settings":{"address":"up.example","port":443,"id":"11111111-2222-3333-4444-555555555555"},"streamSettings":{"network":"xhttp","security":"reality","realitySettings":{"fingerprint":"chrome","publicKey":"3Vc1vBHa3AP1gEhQb0zJdzLPpGhy2RK4n5eCoR9dSUk","serverName":"cover.example"},"xhttpSettings":{"path":"/x","extra":{"downloadSettings":{"address":"down.example","port":80,"network":"xhttp","security":"none","xhttpSettings":{"path":"/x"}}}}}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if proxy, err := adapter.ParseProxy(compile.Proxy(split)); err != nil {
+		t.Errorf("the core refuses a separate download: %v", err)
+	} else {
+		_ = proxy.Close()
+	}
 	for _, link := range []string{
 		"vless://11111111-2222-3333-4444-555555555555@a.example:443?type=tcp&security=reality&sni=cover.example&fp=chrome&pbk=3Vc1vBHa3AP1gEhQb0zJdzLPpGhy2RK4n5eCoR9dSUk&sid=ab12&flow=xtls-rprx-vision#reality",
 		"vless://11111111-2222-3333-4444-555555555555@a.example:443?type=tcp&security=reality&sni=cover.example&fp=qq&pbk=3Vc1vBHa3AP1gEhQb0zJdzLPpGhy2RK4n5eCoR9dSUk&sid=ab12&flow=xtls-rprx-vision#qq",

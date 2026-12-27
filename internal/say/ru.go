@@ -126,6 +126,8 @@ var ru = map[string]string{
 	"expected a whole number, got %q":                                              "ожидается целое число, а не «%s»",
 	"%q contradicts %q":                                                            "«%s» противоречит «%s»",
 	"expected a number or a range like 100-1000":                                   "ожидается число или диапазон вида 100-1000",
+	"cannot be used in the stream-one mode":                                        "нельзя использовать в режиме stream-one",
+	"differs from the upload, and the core has one value for both":                 "отличается от отправки, а у ядра одно значение на обе стороны",
 	"contradicts %q":                                                               "противоречит «%s»",
 	"the profile has TLS turned off":                                               "в профиле выключен TLS",
 	"expected a string":                                                            "ожидается строка",
