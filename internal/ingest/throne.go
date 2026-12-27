@@ -274,18 +274,23 @@ func xraySecurity(st *object, p map[string]any) {
 			}
 			p["name-cert-verify"] = names
 		}
-		// The first is a flag of REALITY, which Xray's TLS does not have; the
-		// second is for a server. Panels hand both to the client.
-		for _, key := range []string{"show", "rejectUnknownSni"} {
-			if t.has(key) {
-				t.boolean(key)
-			}
-		}
-		t.skipEmpty()
+		skipIdleTLS(t)
 	case "", "none":
 	default:
 		st.fail("security", say.Errorf("security %q is not supported", sec))
 	}
+}
+
+// skipIdleTLS passes over the keys of tlsSettings that change nothing. `show`
+// is a flag of REALITY, which Xray's TLS does not have, and rejectUnknownSni is
+// for a server; panels hand both to the client.
+func skipIdleTLS(t *object) {
+	for _, key := range []string{"show", "rejectUnknownSni"} {
+		if t.has(key) {
+			t.boolean(key)
+		}
+	}
+	t.skipEmpty()
 }
 
 var xhttpExtra = map[string]string{

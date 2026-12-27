@@ -564,3 +564,34 @@ func TestSubscriptionWithDeviceLimit(t *testing.T) {
 	}
 	only("custom name")
 }
+
+// The limit is what to tell the person, whatever the other request ran into;
+// servers it did get still count.
+func TestDeviceLimitBesideAnotherAnswer(t *testing.T) {
+	for name, c := range map[string]struct {
+		status int
+		body   string
+		ok     bool
+	}{
+		"refused":      {http.StatusForbidden, "", false},
+		"instructions": {http.StatusOK, "<html>Open in Happ</html>", false},
+		"servers":      {http.StatusOK, "hy2://pw@a.example:443#one\n", true},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("x-hwid") != "" {
+				w.Header().Set("x-hwid-max-devices-reached", "true")
+				return
+			}
+			w.WriteHeader(c.status)
+			_, _ = w.Write([]byte(c.body))
+		}))
+		res, err := AddSubscription(open(t), "sub", srv.URL)
+		srv.Close()
+		if c.ok && (err != nil || len(res.Imported) != 1) {
+			t.Errorf("%s: %+v, %v", name, res, err)
+		}
+		if !c.ok && (err == nil || !strings.Contains(err.Error(), "limit of devices")) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

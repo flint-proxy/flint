@@ -111,6 +111,15 @@ func fetchSubscription(st *store.Store, address, agent string) (fetched, error) 
 	if errors.Is(honestErr, errNeedsID) {
 		return happRes, happErr
 	}
+	if errors.Is(happErr, errDevices) {
+		if honestErr == nil {
+			if servers, _, _ := ingest.ParseAll(honestRes.body); len(servers) > 0 {
+				return honestRes, nil
+			}
+		}
+		return fetched{}, errDevices
+	}
+
 	if happErr == nil {
 		happServers, _, _ := ingest.ParseAll(happRes.body)
 		if honestErr != nil {
