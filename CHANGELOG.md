@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [0.6.2] - 2026-12-27
+
+Remnawave subscriptions.
 
 - All systems: servers whose TLS settings carry `show`, a flag Xray has only for REALITY, or keys left empty now import instead of being refused.
 - All systems: subscriptions of panels that limit devices (Remnawave with HWID) no longer import the panel's placeholder server, such as "App not supported", in place of the real ones. When the limit is reached, or a client name of your own keeps the device ID from being sent, Flint says so and keeps the servers it had.
