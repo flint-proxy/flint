@@ -252,6 +252,7 @@ func xraySecurity(st *object, p map[string]any) {
 		if r.has("show") {
 			r.boolean("show")
 		}
+		r.skipEmpty()
 	case "tls":
 		t := st.obj("tlsSettings")
 		p["tls"] = true
@@ -273,6 +274,14 @@ func xraySecurity(st *object, p map[string]any) {
 			}
 			p["name-cert-verify"] = names
 		}
+		// The first is a flag of REALITY, which Xray's TLS does not have; the
+		// second is for a server. Panels hand both to the client.
+		for _, key := range []string{"show", "rejectUnknownSni"} {
+			if t.has(key) {
+				t.boolean(key)
+			}
+		}
+		t.skipEmpty()
 	case "", "none":
 	default:
 		st.fail("security", say.Errorf("security %q is not supported", sec))
@@ -532,6 +541,7 @@ func xhttpDownload(d *object, upload map[string]any) map[string]any {
 		d.fail("network", say.Errorf("transport %q is not supported", network))
 	}
 	xraySecurity(d, p)
+	d.skipEmpty()
 
 	path, host, reuse := "", "", xrayPool()
 	if d.has("xhttpSettings") {
@@ -643,6 +653,25 @@ func (o *object) get(key string) (any, bool) {
 	o.read[key] = true
 	v, ok := o.fields[key]
 	return v, ok && v != nil
+}
+
+// skipEmpty passes over the keys that say nothing: null, false, "", [] or {}.
+// In a profile of Xray that is the same as leaving the key out.
+func (o *object) skipEmpty() {
+	for key, value := range o.fields {
+		switch v := value.(type) {
+		case nil:
+			o.read[key] = true
+		case bool:
+			o.read[key] = o.read[key] || !v
+		case string:
+			o.read[key] = o.read[key] || v == ""
+		case []any:
+			o.read[key] = o.read[key] || len(v) == 0
+		case map[string]any:
+			o.read[key] = o.read[key] || len(v) == 0
+		}
+	}
 }
 
 func (o *object) str(key string) string {

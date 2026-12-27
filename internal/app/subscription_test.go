@@ -500,3 +500,67 @@ func TestHappFetchErrorHandlingAndCryptRejection(t *testing.T) {
 		t.Fatalf("ReadBackup overwrote HWID: got %q, want %q (%v)", restored.HWID, otherHWID, err)
 	}
 }
+
+// Remnawave with its limit of devices on answers a client without a device ID,
+// or one too many, with 200 and a stand-in server that only carries a message.
+func TestSubscriptionWithDeviceLimit(t *testing.T) {
+	const standIn = "vless://00000000-0000-0000-0000-000000000000@0.0.0.0:1?type=tcp#App%20not%20supported\n"
+	const real = "hy2://pw@a.example:443#one\n"
+	var mu sync.Mutex
+	withID, full := real, false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case r.Header.Get("x-hwid") == "":
+			w.Header().Set("x-hwid-not-supported", "true")
+			_, _ = w.Write([]byte(standIn))
+		case full:
+			w.Header().Set("x-hwid-max-devices-reached", "true")
+			_, _ = w.Write([]byte(standIn))
+		default:
+			_, _ = w.Write([]byte(withID))
+		}
+	}))
+	defer srv.Close()
+	answer := func(body string, limit bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		withID, full = body, limit
+	}
+
+	st := open(t)
+	only := func(when string) {
+		t.Helper()
+		state, err := st.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(state.Servers) != 1 || state.Servers[0].Name != "one" {
+			t.Fatalf("%s: servers = %+v", when, state.Servers)
+		}
+	}
+	if _, err := AddSubscription(st, "sub", srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	only("added")
+
+	// What could not be read is said, not that an ID is needed: it was sent.
+	answer("nonsense://x\n", false)
+	if _, err := UpdateSubscription(st, "sub"); err == nil || !strings.Contains(err.Error(), "none of the 1 entries") {
+		t.Fatalf("unreadable servers: %v", err)
+	}
+	only("unreadable")
+
+	answer(real, true)
+	if _, err := UpdateSubscription(st, "sub"); err == nil || !strings.Contains(err.Error(), "limit of devices") {
+		t.Fatalf("one device too many: %v", err)
+	}
+	only("one device too many")
+
+	answer(real, false)
+	if _, err := EditSubscription(st, "sub", "", "custom-client/1.0", 0, ""); err == nil || !strings.Contains(err.Error(), "device ID") {
+		t.Fatalf("a custom name sends no ID: %v", err)
+	}
+	only("custom name")
+}

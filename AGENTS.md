@@ -49,7 +49,8 @@ menu of Windows and Linux (`internal/tray`).
   `mainline`) and says so in its log.
 - An import never drops a field it does not understand: it refuses the entry and
   says which field. A profile that connects with a setting missing is worse
-  than one that does not import.
+  than one that does not import. Only what Xray's client itself ignores, and in
+  its TLS and REALITY settings a key left empty, is passed over.
 - A server keeps its ID across re-import and rename; selections refer to IDs.
 - Entries and compiled configs hold credentials. Files are written `0600`,
   nothing prints an imported line, test fixtures use made-up hosts and keys.

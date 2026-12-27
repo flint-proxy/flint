@@ -63,6 +63,13 @@ const (
 // defaultHours is how often a subscription is read when the provider did not say.
 const defaultHours = 12
 
+// What a provider that limits devices says when it gives no servers. It answers
+// 200 then, and the body may hold a stand-in server whose name is a message.
+var (
+	errNeedsID = say.New("the provider limits devices and wants a device ID, which is not sent with a client name of your own: clear the name in the settings of the subscription")
+	errDevices = say.New("the limit of devices of this subscription is reached: remove one at the provider")
+)
+
 // fetched is what a subscription address answered.
 type fetched struct {
 	body                string
@@ -100,6 +107,10 @@ func fetchSubscription(st *store.Store, address, agent string) (fetched, error) 
 	}
 	wg.Wait()
 
+	// The answer to the client that sent an ID is the only one that counts.
+	if errors.Is(honestErr, errNeedsID) {
+		return happRes, happErr
+	}
 	if happErr == nil {
 		happServers, _, _ := ingest.ParseAll(happRes.body)
 		if honestErr != nil {
@@ -145,6 +156,12 @@ func fetchOne(address, agent, hwid string) (fetched, error) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return out, say.Errorf("the provider answered %s", resp.Status)
+	}
+	if resp.Header.Get("X-Hwid-Max-Devices-Reached") == "true" {
+		return out, errDevices
+	}
+	if resp.Header.Get("X-Hwid-Not-Supported") == "true" {
+		return out, errNeedsID
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
