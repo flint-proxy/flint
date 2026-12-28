@@ -39,7 +39,7 @@ release="$lines_dir/release.json"
 # into it. A new fork release is a change of the version here.
 lines=(
 	"mainline -dropreplace=github.com/metacubex/mihomo -dropreplace=github.com/metacubex/utls"
-	"full -replace=github.com/metacubex/mihomo=github.com/oviron/mihomo@v1.19.36-full.2"
+	"full -replace=github.com/metacubex/mihomo=github.com/oviron/mihomo@v1.19.36-full.3"
 )
 
 # The same tags as CORE_TAGS in the Makefile.

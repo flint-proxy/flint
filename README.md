@@ -211,9 +211,9 @@ gpg --verify SHA256SUMS.asc SHA256SUMS
 
 | Line | mihomo | What it is |
 | :--- | :--- | :--- |
-| `compat` *(built in, recommended)* | [oviron/mihomo](https://github.com/oviron/mihomo) `v1.19.36-compat.2` | Current browser TLS fingerprints (Chrome 155, Firefox 158) and fixes for Xray-core servers |
+| `compat` *(built in, recommended)* | [oviron/mihomo](https://github.com/oviron/mihomo) `v1.19.36-compat.3` | Current browser TLS fingerprints (Chrome 155, Firefox 158) and fixes for Xray-core servers |
 | `mainline` | [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo) `v1.19.36` | Upstream mihomo as released. It has no Chrome 155 fingerprint, which Flint writes for servers that ask for `chrome`; this core runs them as `chrome` (Chrome 133) and says so in its log |
-| `full` | [oviron/mihomo](https://github.com/oviron/mihomo) `v1.19.36-full.2` | `compat` plus the fork's Xray client features (Finalmask, Mux.Cool, MASQUE, XDRIVE). Flint's import does not write their settings yet, so for imported servers it runs as `compat` |
+| `full` | [oviron/mihomo](https://github.com/oviron/mihomo) `v1.19.36-full.3` | `compat` plus the fork's Xray client features (Finalmask, Mux.Cool, MASQUE, XDRIVE). Flint's import does not write their settings yet, so for imported servers it runs as `compat` |
 
 - **Choosing:** **Settings › System › Core**, or `flintctl core use mainline | full | compat`. The choice takes effect at the next connection; Flint does not drop a running connection, and with it the leak guard, to switch. In TUN the helper has to be installed again with the chosen core, which Flint asks for before the tunnel starts; until then the tunnel runs the core the helper has, also when started another way, as by `flintctl on`.
 - **Updating:** once a day, while checking for updates is on, Flint looks for newer cores and offers them in the same place; `flintctl core update` does it by hand. An updated `compat` runs in place of the built-in one until **Use Built-In** (`flintctl core remove compat`) or an app update that carries a newer one.
