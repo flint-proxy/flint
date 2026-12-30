@@ -38,7 +38,7 @@ private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
-/// One core in Settings: its name, its mihomo and what it is for, and on the
+/// One core in Settings: its name, its version and what it is for, and on the
 /// right what can be done with it, or that it is the one in use.
 private final class CoreRow: NSView {
     let id: String
@@ -61,7 +61,7 @@ private final class CoreRow: NSView {
         self.id = id
         super.init(frame: .zero)
         // Product names, not translated.
-        name.stringValue = id == "compat" ? "mihomo" : id
+        name.stringValue = ["compat": "mihomo", "concord": "Concord"][id] ?? id
         let tagText = NSTextField(labelWithString: L("Built in"))
         tagText.font = .systemFont(ofSize: 10, weight: .medium)
         tagText.textColor = .secondaryLabelColor
@@ -147,6 +147,7 @@ private final class CoreRow: NSView {
 
     private static let about = [
         "compat": L("The fingerprints of current browsers and fixes for Xray servers included."),
+        "concord": L("Uses less memory and is newer than mihomo. Without REALITY, the fingerprints of Firefox and Safari run as Chrome's."),
     ]
 
     /// The one in use is the one the next start runs, so a line that is
@@ -158,9 +159,9 @@ private final class CoreRow: NSView {
         let builtIn = line.builtIn ?? false
         // A newer build of the built-in line runs in its place until the
         // person goes back to the one the app carries.
-        let replaced = line.downloaded ?? false
+        let downloaded = line.downloaded ?? false
         let newer = line.update ?? ""
-        builtInTag.isHidden = !builtIn || replaced
+        builtInTag.isHidden = !builtIn || downloaded
         version.stringValue = line.mihomo
         if !newer.isEmpty { version.stringValue += " · " + String(format: L("%@ is available"), newer) }
         version.isHidden = line.mihomo.isEmpty
@@ -172,7 +173,7 @@ private final class CoreRow: NSView {
         progress.isHidden = !downloading
         progress.stringValue = String(format: L("Downloading… %d%%"), Int(((line.progress ?? 0) * 100).rounded(.down)))
         use.isHidden = chosen || !ready
-        remove.isHidden = !ready || (builtIn ? !replaced : used || chosen)
+        remove.isHidden = !ready || !downloaded || (!builtIn && (used || chosen))
         remove.title = builtIn ? L("Use Built-In") : L("Remove")
         download.isHidden = used || ready || downloading
         update.isHidden = !ready || newer.isEmpty
@@ -364,7 +365,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             ]),
             group([
                 row(L("License"),
-                    L("GNU GPL-3.0, without warranty. Powered by mihomo (GPL-3.0) and WireGuard WFP (MIT)."),
+                    L("GNU GPL-3.0, without warranty. Powered by mihomo and Concord (GPL-3.0) and WireGuard WFP (MIT)."),
                     licenseButton),
             ]),
         ])
@@ -669,7 +670,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         autoUpdate.isEnabled = u.enabled
     }
 
-    /// One row per core, the built-in one alone in a copy that cannot
+    /// One row per core, only those it has in a copy that cannot
     /// download the others, and what holds back the choice.
     private func updateCores() {
         guard let cores = Model.shared.cores else {
@@ -677,7 +678,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             return
         }
         coreSection.isHidden = false
-        let lines = cores.lines.filter { cores.canDownload || ($0.builtIn ?? false) }
+        let lines = cores.lines.filter { cores.canDownload || $0.state == "ready" }
         if lines.map(\.id) != coreRows.map(\.id) {
             coreRows = lines.map { line in
                 let row = CoreRow(id: line.id)
@@ -688,7 +689,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             }
             corePanel?.removeFromSuperview()
             let panel = group([stackedRow(WrappingLabel(text: L("Core")),
-                WrappingLabel(text: L("The build of mihomo that runs. New builds come apart from Flint's own updates; each is checked against its release's signature.")), nil)] + coreRows)
+                WrappingLabel(text: L("The program that carries your traffic. New builds come apart from Flint's own updates; each is checked against its release's signature.")), nil)] + coreRows)
             coreSection.insertArrangedSubview(panel, at: 0)
             panel.widthAnchor.constraint(equalTo: coreSection.widthAnchor).isActive = true
             corePanel = panel
@@ -700,7 +701,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let status = Model.shared.status
         var notes: [String] = []
         if !cores.canDownload {
-            notes.append(L("Updates of the core come with the releases on GitHub; this copy was built by hand."))
+            notes.append(L("Other cores and updates come with the releases on GitHub; this copy was built by hand."))
         }
         // The helper's note says more: the next connection alone does not bring the chosen core.
         if status.corePending == true {

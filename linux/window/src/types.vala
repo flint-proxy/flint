@@ -226,7 +226,7 @@ namespace Flint {
         }
     }
 
-    /// A core: its line, the mihomo it links, and the hash of its program.
+    /// A core: its line, its version, and the hash of its program.
     public class CoreId : Object {
         public string line;
         public string mihomo;
@@ -500,14 +500,14 @@ namespace Flint {
         }
     }
 
-    /// A build of mihomo the person can choose, as internal/cores lists it.
+    /// A core the person can choose, as internal/cores lists it.
     public class CoreLine : Object {
         public string id;
         public bool built_in;
         /// Of the built-in line: a newer build runs in place of the app's own.
         public bool downloaded;
         public string mihomo;
-        /// The mihomo of a newer build that can be downloaded, or "".
+        /// The version of a newer build that can be downloaded, or "".
         public string update;
         /// "ready", "absent" or "downloading".
         public string state;

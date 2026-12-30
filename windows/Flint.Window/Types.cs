@@ -96,7 +96,7 @@ public sealed class TunnelStatus
         : L.T("Connected");
 }
 
-/// Which core runs: its line, the version of mihomo and the program's hash.
+/// Which core runs: its line, its version and the program's hash.
 public sealed class CoreId
 {
     public string Line { get; set; } = "";
@@ -215,7 +215,7 @@ public sealed class CoresState
     public string Selected { get; set; } = "";
     /// The line the next start runs: the chosen one once it is downloaded.
     public string Active { get; set; } = "";
-    /// False in a copy built by hand: only the built-in core can be used.
+    /// False in a copy built by hand: only the cores it has can be used.
     public bool CanDownload { get; set; }
     public List<CoreLine> Lines { get; set; } = new();
 }
@@ -224,11 +224,11 @@ public sealed class CoreLine
 {
     public string Id { get; set; } = "";
     public bool BuiltIn { get; set; }
-    /// The version of mihomo; empty for a moment at start.
+    /// The version of the core; empty for a moment at start.
     public string Mihomo { get; set; } = "";
-    /// Of the built-in line: a newer build runs in place of the app's own.
+    /// A downloaded build is here; of the built-in line, it runs in place of the app's own.
     public bool Downloaded { get; set; }
-    /// The mihomo of a newer build that can be downloaded; empty is none.
+    /// The version of a newer build that can be downloaded; empty is none.
     public string Update { get; set; } = "";
     /// "ready", "absent" or "downloading".
     public string State { get; set; } = "";

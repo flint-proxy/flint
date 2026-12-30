@@ -450,14 +450,15 @@ struct CoresState: Decodable, Equatable {
 }
 
 struct CoreLine: Decodable, Equatable {
-    /// The line of cores; there is one, "compat".
+    /// The line of cores: "compat", which is mihomo, or "concord".
     var id = ""
     var builtIn: Bool? = nil
-    /// Of the built-in line: a newer build runs in place of the app's own.
+    /// A downloaded build is here; of the built-in line, it runs in place of
+    /// the app's own.
     var downloaded: Bool? = nil
-    /// The mihomo of a newer build that can be downloaded.
+    /// The version of a newer build that can be downloaded.
     var update: String? = nil
-    /// The version of mihomo it links; "" for a moment at start.
+    /// The version of the core; "" for a moment at start.
     var mihomo = ""
     /// "ready", "absent" or "downloading".
     var state = ""
