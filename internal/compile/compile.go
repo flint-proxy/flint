@@ -19,8 +19,7 @@ type Input struct {
 	Server ingest.Server
 	Policy policy.Policy
 	// LocalPort, when not zero, opens a mixed HTTP/SOCKS listener on loopback.
-	// It is how the core is checked without privileges; the product itself
-	// captures traffic through TUN and opens no local port.
+	// The port and system proxy modes are this listener.
 	LocalPort int
 	// TUN captures the traffic of the whole host. The process needs the
 	// privileges to create the device and change routes.

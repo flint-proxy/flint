@@ -183,7 +183,7 @@ rm -rf ~/.config/flint ~/.config/autostart/io.github.oviron.flint.desktop
 Flint checks GitHub Releases once a day (configurable in Settings). Installed macOS and Windows copies download, verify, and apply updates automatically; portable copies open the release page. On Linux, Flint offers the new version in the tray menu and in Settings and opens its release page when you choose it; install the new package with your package manager, and a running Flint restarts as the new version by itself.
 
 An update is only offered and installed if:
-1. `SHA256SUMS.sig` verifies against the project's **Ed25519** public key compiled into Flint.
+1. `SHA256SUMS.sig` verifies against the project's **Ed25519** public key compiled into Flint, and `SHA256SUMS.mldsa65.sig`, when the release has it, against its **ML-DSA-65** key.
 2. The downloaded archive matches the SHA-256 digest in the signed `SHA256SUMS`.
 
 Every release also publishes GitHub **SLSA build provenance attestations** tying each file to the exact workflow run and tag:
@@ -191,12 +191,6 @@ Every release also publishes GitHub **SLSA build provenance attestations** tying
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing    # sha256sum on Linux
 gh attestation verify Flint-<version>-macos-arm64.dmg -R oviron/flint
-```
-
-When `SHA256SUMS.asc` is present, it is signed with GPG key `1139 C91B 6525 883E 6783 DCF0 4A94 DA48 8A4C 5033`:
-
-```sh
-gpg --verify SHA256SUMS.asc SHA256SUMS
 ```
 
 ## How It Runs
