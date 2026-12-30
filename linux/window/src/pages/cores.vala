@@ -34,7 +34,7 @@ public class Flint.CoresGroup : Object {
         this.agent = agent;
         group = new Adw.PreferencesGroup ();
         group.title = L.t ("Core");
-        group.description = L.t ("Choose the build of mihomo that runs. New builds come apart from Flint's own updates; each is checked against its release's signature.");
+        group.description = L.t ("The build of mihomo that runs. New builds come apart from Flint's own updates; each is checked against its release's signature.");
         // Not a row: the group puts it under the list.
         note = Ui.label ("", { "dim-label", "caption" });
         note.wrap = true;
@@ -49,17 +49,13 @@ public class Flint.CoresGroup : Object {
 
     /// Product names, not translated.
     static string title_of (string id) {
-        return id.length == 0 ? id : id.substring (0, 1).up () + id.substring (1);
+        return id == "compat" ? "mihomo" : id;
     }
 
     static unowned string about (string id) {
         switch (id) {
         case "compat":
-            return L.t ("Recommended. Flint's build of mihomo: the fork's browser fingerprints and fixes for Xray servers.");
-        case "mainline":
-            return L.t ("mihomo as its authors release it, without the fork's fingerprints: chrome155 runs as chrome.");
-        case "full":
-            return L.t ("Compat with the fork's Xray client features: Finalmask, Mux.Cool, MASQUE, XDRIVE. Flint's import does not write their settings yet.");
+            return L.t ("mihomo with the fingerprints of current browsers and fixes for Xray servers.");
         }
         return "";
     }
@@ -218,7 +214,7 @@ public class Flint.CoresGroup : Object {
         var st = agent.s.status;
         string[] notes = {};
         if (!cores.can_download) {
-            notes += L.t ("Other cores come with the releases on GitHub; this copy was built by hand.");
+            notes += L.t ("Updates of the core come with the releases on GitHub; this copy was built by hand.");
         }
         // In the tunnel the next connection takes the chosen core only once
         // the helper is updated, so that is the one note then.

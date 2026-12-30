@@ -12,7 +12,7 @@ import (
 
 // CoreID says which core a supervisor runs, or starts next when none runs.
 type CoreID struct {
-	// Line is compat, full or mainline; Mihomo the version of mihomo.
+	// Line is the line of cores it belongs to; Mihomo the version of mihomo.
 	Line   string `json:"line,omitempty"`
 	Mihomo string `json:"mihomo,omitempty"`
 	// SHA256 is the hash of the program, in hex: what tells two cores apart.

@@ -90,20 +90,18 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      # Three lines for five systems.
+      # One core for five systems.
       - name: Checksums and notes
         run: |
           cd out
-          test "$(find . -maxdepth 1 -name "Flint-$GITHUB_REF_NAME-*.gz" | wc -l)" -eq 15
-          test "$(find . -type f | wc -l)" -eq 15
+          test "$(find . -maxdepth 1 -name "Flint-$GITHUB_REF_NAME-*.gz" | wc -l)" -eq 5
+          test "$(find . -type f | wc -l)" -eq 5
           sha256sum Flint-core-* > SHA256SUMS && cat SHA256SUMS
           {
             echo "Cores for Flint, which downloads them itself: **Settings › System › Core**, or \`flintctl core update\`. Flint takes them when they fit its version; the app itself is in the [latest release](https://github.com/oviron/flint/releases/latest)."
             echo
-            for line in compat mainline full; do
-              version=$(sed -n "s/^.*  Flint-$GITHUB_REF_NAME-$line-\(.*\)-linux-x64\.gz$/\1/p" SHA256SUMS)
-              echo "- \`$line\`: mihomo \`$version\`"
-            done
+            version=$(sed -n "s/^.*  Flint-$GITHUB_REF_NAME-compat-\(.*\)-linux-x64\.gz$/\1/p" SHA256SUMS)
+            echo "mihomo \`$version\`"
           } > ../notes.md
           cat ../notes.md
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

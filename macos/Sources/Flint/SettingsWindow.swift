@@ -61,7 +61,7 @@ private final class CoreRow: NSView {
         self.id = id
         super.init(frame: .zero)
         // Product names, not translated.
-        name.stringValue = id.prefix(1).uppercased() + id.dropFirst()
+        name.stringValue = id == "compat" ? "mihomo" : id
         let tagText = NSTextField(labelWithString: L("Built in"))
         tagText.font = .systemFont(ofSize: 10, weight: .medium)
         tagText.textColor = .secondaryLabelColor
@@ -146,9 +146,7 @@ private final class CoreRow: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     private static let about = [
-        "compat": L("Recommended. Flint's build of mihomo: the fork's browser fingerprints and fixes for Xray servers."),
-        "mainline": L("mihomo as its authors release it, without the fork's fingerprints: chrome155 runs as chrome."),
-        "full": L("Compat with the fork's Xray client features: Finalmask, Mux.Cool, MASQUE, XDRIVE. Flint's import does not write their settings yet."),
+        "compat": L("mihomo with the fingerprints of current browsers and fixes for Xray servers."),
     ]
 
     /// The one in use is the one the next start runs, so a line that is
@@ -690,7 +688,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             }
             corePanel?.removeFromSuperview()
             let panel = group([stackedRow(WrappingLabel(text: L("Core")),
-                WrappingLabel(text: L("Choose the build of mihomo that runs. New builds come apart from Flint's own updates; each is checked against its release's signature.")), nil)] + coreRows)
+                WrappingLabel(text: L("The build of mihomo that runs. New builds come apart from Flint's own updates; each is checked against its release's signature.")), nil)] + coreRows)
             coreSection.insertArrangedSubview(panel, at: 0)
             panel.widthAnchor.constraint(equalTo: coreSection.widthAnchor).isActive = true
             corePanel = panel
@@ -702,7 +700,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let status = Model.shared.status
         var notes: [String] = []
         if !cores.canDownload {
-            notes.append(L("Other cores come with the releases on GitHub; this copy was built by hand."))
+            notes.append(L("Updates of the core come with the releases on GitHub; this copy was built by hand."))
         }
         // The helper's note says more: the next connection alone does not bring the chosen core.
         if status.corePending == true {

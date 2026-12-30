@@ -1,8 +1,7 @@
-// Package cores lets the person choose which build of mihomo runs.
+// Package cores keeps the core that runs up to date apart from the app.
 //
-// The app carries one core, the built-in line go.mod pins (compat). Newer
-// builds of it and the other lines (internal/cores/lines/*.mod) come from
-// core releases, which are apart from the app's: tag core-API.SERIAL of this
+// The app carries one core, the mihomo go.mod pins. Newer builds of it come
+// from core releases, which are apart from the app's: tag core-API.SERIAL of this
 // repository, one gzipped file for each line and system, listed in the
 // release's signed SHA256SUMS. API names the frames and the config the app
 // and a core speak, so the app takes any core of its own API; SERIAL grows
@@ -23,7 +22,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
-	"embed"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -46,12 +45,13 @@ import (
 	"github.com/oviron/flint/internal/update"
 )
 
-// The lines. Compat is built in.
-const (
-	Compat   = "compat"
-	Mainline = "mainline"
-	Full     = "full"
-)
+// Compat is the one line of cores there is: mihomo with Flint's fixes. The name
+// is from when upstream mihomo and a third build were lines beside it, and is
+// what the file names, the settings and the apps before 0.7 know it by.
+const Compat = "compat"
+
+// allLines are the lines, the built-in one first.
+var allLines = []string{Compat}
 
 // BuiltIn is the line the app carries.
 const BuiltIn = Compat
@@ -59,8 +59,8 @@ const BuiltIn = Compat
 // Unknown is what Running says when a core runs that is not known yet.
 const Unknown = "?"
 
-//go:embed lines/*.mod lines/release.json
-var lineFiles embed.FS
+//go:embed lines/release.json
+var releaseFile []byte
 
 // Line is one core the person may choose.
 type Line struct {
@@ -262,25 +262,8 @@ func (m *Manager) settled() {
 	}
 }
 
-// Lines are the lines: the built-in one, then mainline, full and any other
-// in the order of their names.
-func Lines() []string {
-	lines := []string{BuiltIn}
-	entries, _ := lineFiles.ReadDir("lines")
-	for _, e := range entries {
-		if name, ok := strings.CutSuffix(e.Name(), ".mod"); ok {
-			lines = append(lines, name)
-		}
-	}
-	rank := func(line string) int {
-		if i := slices.Index([]string{Mainline, Full}, line); i >= 0 {
-			return i
-		}
-		return 2
-	}
-	slices.SortStableFunc(lines[1:], func(a, b string) int { return cmp.Compare(rank(a), rank(b)) })
-	return lines
-}
+// Lines are the lines, the built-in one first.
+func Lines() []string { return slices.Clone(allLines) }
 
 func known(line string) bool { return slices.Contains(Lines(), line) }
 

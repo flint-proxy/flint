@@ -20,7 +20,7 @@ env:
 jobs:
   # A version the file versions and the installer can carry: X.Y.Z, or
   # X.Y.Z-something for a pre-release.
-  # The cores come first: this version takes the other lines only from a
+  # The core comes first: this version takes updates of it only from a
   # signed core release that is not older than it.
   tag:
     runs-on: ubuntu-latest

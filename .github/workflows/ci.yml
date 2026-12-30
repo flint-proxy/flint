@@ -62,7 +62,7 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
             ~/go/bin
-          key: go-ci-linux-${{ runner.arch }}-${{ env.GO_VERSION }}-${{ env.GOVULNCHECK_VERSION }}-${{ hashFiles('go.sum', 'internal/cores/lines/*.sum') }}
+          key: go-ci-linux-${{ runner.arch }}-${{ env.GO_VERSION }}-${{ env.GOVULNCHECK_VERSION }}-${{ hashFiles('go.sum') }}
           restore-keys: |
             go-ci-linux-${{ runner.arch }}-${{ env.GO_VERSION }}-${{ env.GOVULNCHECK_VERSION }}-
             go-ci-linux-${{ runner.arch }}-${{ env.GO_VERSION }}-
@@ -104,22 +104,16 @@ jobs:
               GOOS=$os GOARCH=$arch "$bin" -tags no_easytier,no_zerotier ./...
             done
           done
-      # The other lines of the core: their module files follow go.mod, their
-      # cores build, test, scan clean and say what they are.
-      - name: The other cores
+      # The core as a release of its own: release.json follows go.mod, and the
+      # core builds and says what it is.
+      - name: The core release
         run: |
           scripts/cores.sh tidy
           if [ -n "$(git status --porcelain internal/cores/lines)" ]; then
-            git status --porcelain internal/cores/lines
-            echo "::error::internal/cores/lines does not follow go.mod: run scripts/cores.sh tidy and commit"
+            git diff internal/cores/lines
+            echo "::error::release.json does not follow go.mod: run scripts/cores.sh tidy and commit"
             exit 1
           fi
-          bin="$(go env GOPATH)/bin/govulncheck"
-          for mod in internal/cores/lines/*.mod; do
-            go vet -modfile="$mod" ./internal/core/... ./internal/cores/... ./cmd/flint-core/...
-            go test -modfile="$mod" ./internal/core/... ./internal/cores/... ./cmd/flint-core/...
-          done
-          scripts/cores.sh vulncheck "$bin" linux/amd64 linux/arm64 windows/amd64 windows/arm64
           scripts/cores.sh build linux amd64 cores ''
           scripts/cores.sh check cores
           rm -rf cores
@@ -199,7 +193,7 @@ jobs:
             ~/go/pkg/mod
             ~/Library/Caches/go-build
             ~/go/bin
-          key: go-ci-macos-${{ env.GO_VERSION }}-${{ env.GOVULNCHECK_VERSION }}-${{ hashFiles('go.sum', 'internal/cores/lines/*.sum') }}
+          key: go-ci-macos-${{ env.GO_VERSION }}-${{ env.GOVULNCHECK_VERSION }}-${{ hashFiles('go.sum') }}
           restore-keys: |
             go-ci-macos-${{ env.GO_VERSION }}-${{ env.GOVULNCHECK_VERSION }}-
             go-ci-macos-${{ env.GO_VERSION }}-
@@ -225,7 +219,6 @@ jobs:
             go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
           fi
           GOOS=darwin GOARCH=arm64 "$bin" -tags no_easytier,no_zerotier ./...
-          scripts/cores.sh vulncheck "$bin" darwin/arm64
       - run: make -j4 app
       - name: Check the bundle
         run: |

@@ -450,7 +450,7 @@ struct CoresState: Decodable, Equatable {
 }
 
 struct CoreLine: Decodable, Equatable {
-    /// "compat", "mainline" or "full".
+    /// The line of cores; there is one, "compat".
     var id = ""
     var builtIn: Bool? = nil
     /// Of the built-in line: a newer build runs in place of the app's own.

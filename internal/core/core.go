@@ -53,10 +53,9 @@ func Apply(homeDir string, config []byte) error {
 	return nil
 }
 
-// adaptFingerprint lets a core of another line run what Flint's import
-// writes for the built-in one. The import names the fork's fingerprints,
-// such as chrome155 where a server asked for chrome; a core whose mihomo
-// lacks the name gets the one it was made from, chrome, and says so in its
+// adaptFingerprint lets a core run a fingerprint it does not know. The import
+// names the fork's, such as chrome155 where a server asked for chrome; a core
+// whose mihomo lacks the name gets the one it was made from, chrome, and says so in its
 // log. A name with no such counterpart is left for the core to refuse.
 func adaptFingerprint(proxy map[string]any) {
 	adaptFingerprintOf(proxy, proxy["name"])

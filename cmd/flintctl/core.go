@@ -81,14 +81,15 @@ func retry(f func() error) error {
 	}
 }
 
-// cmdCore lists the cores or chooses one; the app and the helper take the
-// choice at the next start.
+// cmdCore shows the core, updates it or goes back to the one the app carries;
+// the app and the helper take it at the next start.
 func cmdCore(args []string) error {
 	m, err := coreManager(true)
 	if err != nil {
 		return err
 	}
-	if len(args) == 0 || args[0] == "list" {
+	switch {
+	case len(args) == 0 || len(args) == 1 && args[0] == "list":
 		if m.Release {
 			if err := m.Check(context.Background()); err != nil {
 				fmt.Fprintln(os.Stderr, "newer cores were not looked for:", err)
@@ -96,14 +97,7 @@ func cmdCore(args []string) error {
 		}
 		st := m.State()
 		for _, line := range st.Lines {
-			mark := " "
-			if line.ID == st.Selected {
-				mark = "*"
-			}
-			note := line.State
-			if line.BuiltIn {
-				note = "built in"
-			}
+			note := "built in"
 			if line.Downloaded {
 				note = "downloaded"
 			}
@@ -113,44 +107,28 @@ func cmdCore(args []string) error {
 			if line.Error != "" {
 				note += ": " + line.Error
 			}
-			fmt.Printf("%s %-9s %-20s %s\n", mark, line.ID, line.Mihomo, note)
+			fmt.Printf("mihomo %s  %s\n", line.Mihomo, note)
 		}
 		if !st.CanDownload {
-			fmt.Println("this copy was built by hand: other cores come with releases")
+			fmt.Println("this copy was built by hand: updates of the core come with releases")
 		}
 		return nil
-	}
-	if args[0] == "use" && len(args) == 2 {
-		if err := m.Select(context.Background(), args[1]); err != nil {
-			return err
-		}
-		fmt.Printf("the %s core runs from the next start\n", args[1])
-		printHelperInstall(m)
-		return nil
-	}
-	if args[0] == "update" && len(args) <= 2 {
-		line := m.Selected()
-		if len(args) == 2 {
-			line = args[1]
-		}
-		fetched, err := m.Update(context.Background(), line)
+	case len(args) == 1 && args[0] == "update":
+		fetched, err := m.Update(context.Background(), cores.BuiltIn)
 		if err != nil {
 			return err
 		}
 		if !fetched {
-			fmt.Printf("the %s core is the newest\n", line)
+			fmt.Println("the core is the newest")
 			return nil
 		}
-		fmt.Printf("the %s core is updated\n", line)
-		if line == m.Selected() {
-			printHelperInstall(m)
-		}
+		fmt.Println("the core is updated; it runs from the next start")
+		printHelperInstall(m)
 		return nil
+	case len(args) == 1 && args[0] == "remove":
+		return m.Remove(cores.BuiltIn)
 	}
-	if args[0] == "remove" && len(args) == 2 {
-		return m.Remove(args[1])
-	}
-	return errors.New("usage: flintctl core [list] | use LINE | update [LINE] | remove LINE; the lines are " + strings.Join(cores.Lines(), ", "))
+	return errors.New("usage: flintctl core [list] | update | remove")
 }
 
 // printHelperInstall says how the tunnel gets the core that runs next.
