@@ -35,9 +35,9 @@ type Crash struct {
 	ID string `json:"id"`
 	// Process is "app", "core", "helper" or "window".
 	Process string `json:"process"`
-	// Kind is "go" (a Go panic), "exit" (ended by a signal or a failure
-	// code), "ips" (a macOS crash report) or "window" (an unhandled error
-	// of the window).
+	// Kind is "go" (a Go panic), "rust" (a panic of the Concord core),
+	// "exit" (ended by a signal or a failure code), "ips" (a macOS crash
+	// report) or "window" (an unhandled error of the window).
 	Kind string `json:"kind"`
 	// Time is when it happened, in Unix seconds.
 	Time int64 `json:"time"`

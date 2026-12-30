@@ -15,8 +15,8 @@ import (
 // computer while the person has not decided about it.
 type Record struct {
 	ID string `json:"id"`
-	// Process is "app", "core", "helper" or "window"; Kind is "go", "exit",
-	// "ips" or "window" (see Crash).
+	// Process is "app", "core", "helper" or "window"; Kind is "go",
+	// "rust", "exit", "ips" or "window" (see Crash).
 	Process string `json:"process"`
 	Kind    string `json:"kind"`
 	// Time is when it happened, in Unix seconds, as the windows show it.
