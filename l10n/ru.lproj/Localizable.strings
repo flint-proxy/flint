@@ -294,7 +294,7 @@
 "Use" = "Использовать";
 "Download" = "Скачать";
 "Downloading… %d%%" = "Скачивается… %d%%";
-"mihomo with the fingerprints of current browsers and fixes for Xray servers." = "mihomo с отпечатками свежих браузеров и исправлениями для серверов Xray.";
+"The fingerprints of current browsers and fixes for Xray servers included." = "С отпечатками свежих браузеров и исправлениями для серверов Xray.";
 "Takes effect at the next connection." = "Начнёт работать со следующего подключения.";
 "The tunnel runs the chosen core once the helper is updated." = "Туннель запустит выбранное ядро после обновления помощника.";
 "Updates of the core come with the releases on GitHub; this copy was built by hand." = "Обновления ядра приходят с релизами на GitHub; эта копия собрана вручную.";

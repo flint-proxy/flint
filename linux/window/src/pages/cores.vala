@@ -55,7 +55,7 @@ public class Flint.CoresGroup : Object {
     static unowned string about (string id) {
         switch (id) {
         case "compat":
-            return L.t ("mihomo with the fingerprints of current browsers and fixes for Xray servers.");
+            return L.t ("The fingerprints of current browsers and fixes for Xray servers included.");
         }
         return "";
     }
@@ -136,7 +136,7 @@ public class Flint.CoresGroup : Object {
     }
 
     void show_row (Row r, CoreLine line, CoresState cores) {
-        r.version.label = line.mihomo != "" ? "mihomo " + line.mihomo : "";
+        r.version.label = line.mihomo;
         if (line.update != "") {
             r.version.label += " · " + L.f ("%@ is available", line.update);
         }

@@ -88,7 +88,7 @@ Under the hood, Flint runs [oviron/mihomo](https://github.com/oviron/mihomo), mi
         <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/linux-settings-light.png">
         <img src="docs/screenshots/linux-settings-dark.png" alt="Settings on Linux" width="420">
       </picture>
-      <br><sub><b>Settings on Linux</b> — leak protection, port & DNS</sub>
+      <br><sub><b>Settings on Linux</b> — the core, updates & privacy</sub>
     </td>
   </tr>
 </table>

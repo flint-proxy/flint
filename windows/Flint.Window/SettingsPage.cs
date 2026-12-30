@@ -420,7 +420,7 @@ public sealed class SettingsPage : IPage
 
     static string CoreAbout(string id) => id switch
     {
-        "compat" => L.T("mihomo with the fingerprints of current browsers and fixes for Xray servers."),
+        "compat" => L.T("The fingerprints of current browsers and fixes for Xray servers included."),
         _ => "",
     };
 
@@ -522,7 +522,7 @@ public sealed class SettingsPage : IPage
         bool ready = line.State == "ready";
         bool asking = coreAsking.Contains(line.Id);
         r.Title.FontWeight = inUse ? Ui.Semibold : FontWeights.Normal;
-        r.Version.Text = (line.Mihomo.Length > 0 ? "mihomo " + line.Mihomo : "")
+        r.Version.Text = line.Mihomo
             + (line.Update.Length > 0 ? " · " + L.F("%@ is available", line.Update) : "");
         // A newer build of the built-in line runs in its place until the
         // person goes back to the one the app carries.
