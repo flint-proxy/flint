@@ -22,18 +22,18 @@ only that user and root. It does not take a config:
 it takes a server and rules, builds the core's config itself and runs the core
 it was installed with.
 
-That core is the built-in one, or a core of another line the person chose
-(see [Cores](README.md#cores)). The app downloads such a core only from the
-release of its own version, with `SHA256SUMS` signed by both the Ed25519 and
-the ML-DSA-65 release keys, whose private halves only the signing jobs of the
-release workflows can read, on `v*` and `core-*` tags. The helper
-installer, running as administrator, does not trust the app's copy: it reads
-the downloaded archive and the signed sums once, checks both signatures
-against the keys built into it, that the sums name this version's file of
-that line for this system and that the archive has their hash, and writes
-the unpacked program where only the system can change it. The helper runs
-that copy only when it says it is of the helper's own version, and the
-built-in core otherwise. A server must have the shape the importer writes: a
+That core is the built-in one, or a newer build of it the app downloaded
+(see [Core](README.md#core)). Such a build comes from a `core-*` release of
+this repository, with `SHA256SUMS` signed by both the Ed25519 and the ML-DSA-65
+release keys, whose private halves only the signing jobs of the release
+workflows can read, on `v*` and `core-*` tags. The helper installer, running as
+administrator, does not trust the app's copy: it reads the downloaded archive
+and the signed sums once, checks both signatures against the keys built into
+it, that the release fits its version and is not older than the core it was
+built with, and that the archive has the hash the sums give it for this system,
+and writes the unpacked program where only the system can change it. The helper
+runs that copy only while it fits, and the built-in core otherwise.
+A server must have the shape the importer writes: a
 known type, an address, a valid port, and no field outside the importer's list.
 Rules go through the same parser as an imported policy, and a rule it does not
 know is refused.

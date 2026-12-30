@@ -255,7 +255,8 @@ macOS and Windows copies install them, Linux and portable copies open the
 release page. It signs `SHA256SUMS` with the Ed25519 and ML-DSA-65 release
 keys before it publishes, so nothing else is needed. The public halves are
 `update.PublicKey` and `update.MLDSA65PublicKey`; a release whose
-`SHA256SUMS.sig` is missing or does not check is not offered.
+`SHA256SUMS.sig` is missing or does not check is not offered, nor one whose
+ML-DSA-65 signature is there and does not check.
 
 A new core alone needs no release of the app: after the change is on `main`,
 tag it `core-$(scripts/cores.sh release)`. `core-release.yml` builds it

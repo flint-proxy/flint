@@ -1,6 +1,6 @@
 name: core-release
 
-# A core-API.SERIAL tag builds every line of the core for every system and
+# A core-API.SERIAL tag builds the core for every system and
 # signs and publishes them as a release of their own, which Flint updates its cores from
 # (internal/cores). The tag is what scripts/cores.sh release says. The release
 # is never the latest one: copies of Flint follow that for their own updates.
