@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- All systems: lines of the core's log pasted into **Report a Problem…** are cleaned as the Android app does it. Names of servers and groups, one-word host names and hosts with a port that read like code were left in the text; the attached log was already clean.
+
 ## [0.7.0] - 2026-12-30
 
 One core.

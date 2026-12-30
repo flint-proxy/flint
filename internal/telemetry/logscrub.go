@@ -116,7 +116,7 @@ func scrubConnection(line string) string {
 	destination, after, _ := strings.Cut(tail, " ")
 	out := line[:at[1]]
 	if strings.HasPrefix(head, "dial ") {
-		out += "dial <proxy> "
+		out += "dial <name> "
 	}
 	out += "<source> --> <address>" + portOf.FindString(destination)
 	if _, err, found := strings.Cut(after, "error: "); found {
