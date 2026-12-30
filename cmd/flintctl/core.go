@@ -34,8 +34,22 @@ func addChosenCoreFlags(flags *flag.FlagSet) chosenCoreFlags {
 // and its hash. What is checked is what placeChosenCore writes; nil is the
 // built-in core.
 func (f chosenCoreFlags) check() ([]byte, error) {
-	if *f.dir == "" {
+	if *f.dir == "" && *f.line == "" {
 		return nil, nil
+	}
+	if *f.dir == "" {
+		// A line with no folder is one a copy built by hand carries beside
+		// flintctl: it is trusted as the built-in core there is, and no
+		// further. A release has none.
+		self, err := os.Executable()
+		if err != nil {
+			return nil, err
+		}
+		path := cores.Beside(self, *f.line)
+		if path == "" {
+			return nil, fmt.Errorf("no core %q beside flintctl", *f.line)
+		}
+		return os.ReadFile(path)
 	}
 	program, err := cores.VerifyDir(*f.dir, *f.line)
 	if err != nil {
@@ -81,54 +95,107 @@ func retry(f func() error) error {
 	}
 }
 
-// cmdCore shows the core, updates it or goes back to the one the app carries;
-// the app and the helper take it at the next start.
+// coreNames are the lines by the names people know them by; the names of the
+// lines themselves are taken too.
+var coreNames = map[string]string{cores.Compat: "mihomo", cores.Concord: "concord"}
+
+func lineNamed(name string) string {
+	for line, known := range coreNames {
+		if strings.EqualFold(name, known) {
+			return line
+		}
+	}
+	return name
+}
+
+// cmdCore lists the cores, chooses one, updates one or removes a download;
+// the app and the helper take the choice at the next start.
 func cmdCore(args []string) error {
 	m, err := coreManager(true)
 	if err != nil {
 		return err
 	}
+	// Without a name it is the chosen core that is updated.
+	line := m.Selected()
+	if len(args) == 2 {
+		line = lineNamed(args[1])
+	}
 	switch {
 	case len(args) == 0 || len(args) == 1 && args[0] == "list":
-		if m.Release {
-			if err := m.Check(context.Background()); err != nil {
-				fmt.Fprintln(os.Stderr, "newer cores were not looked for:", err)
-			}
-		}
-		st := m.State()
-		for _, line := range st.Lines {
-			note := "built in"
-			if line.Downloaded {
-				note = "downloaded"
-			}
-			if line.Update != "" {
-				note += ", " + line.Update + " is available"
-			}
-			if line.Error != "" {
-				note += ": " + line.Error
-			}
-			fmt.Printf("mihomo %s  %s\n", line.Mihomo, note)
-		}
-		if !st.CanDownload {
-			fmt.Println("this copy was built by hand: updates of the core come with releases")
-		}
+		listCores(m)
 		return nil
-	case len(args) == 1 && args[0] == "update":
-		fetched, err := m.Update(context.Background(), cores.BuiltIn)
+	case len(args) == 2 && args[0] == "use":
+		if err := m.Select(context.Background(), line); err != nil {
+			return err
+		}
+		if m.Selected() != line {
+			return errors.New("another core was chosen meanwhile")
+		}
+		fmt.Printf("%s runs from the next start\n", coreNames[line])
+		printHelperInstall(m)
+		return nil
+	case len(args) <= 2 && args[0] == "update":
+		fetched, err := m.Update(context.Background(), line)
 		if err != nil {
 			return err
 		}
 		if !fetched {
-			fmt.Println("the core is the newest")
+			fmt.Printf("%s is the newest\n", coreNames[line])
 			return nil
 		}
-		fmt.Println("the core is updated; it runs from the next start")
+		if line != m.Selected() {
+			fmt.Printf("%s is downloaded\n", coreNames[line])
+			return nil
+		}
+		fmt.Printf("%s is updated; it runs from the next start\n", coreNames[line])
 		printHelperInstall(m)
 		return nil
 	case len(args) == 1 && args[0] == "remove":
 		return m.Remove(cores.BuiltIn)
+	case len(args) == 2 && args[0] == "remove":
+		return m.Remove(line)
 	}
-	return errors.New("usage: flintctl core [list] | update | remove")
+	return errors.New("usage: flintctl core [list] | use mihomo|concord | update [CORE] | remove [CORE]")
+}
+
+// listCores prints a line for each core, the chosen one marked.
+func listCores(m *cores.Manager) {
+	if m.Release {
+		if err := m.Check(context.Background()); err != nil {
+			fmt.Fprintln(os.Stderr, "newer cores were not looked for:", err)
+		}
+	}
+	st := m.State()
+	for _, line := range st.Lines {
+		mark := " "
+		if line.ID == st.Selected {
+			mark = "*"
+		}
+		var note string
+		switch {
+		case line.Downloaded:
+			note = "downloaded"
+		case line.BuiltIn:
+			note = "built in"
+		case line.State == "ready":
+			note = "beside this copy"
+		default:
+			note = "not downloaded"
+		}
+		if line.ID == st.Selected && line.ID != st.Active {
+			note += ", chosen: " + coreNames[st.Active] + " runs until it is downloaded"
+		}
+		if line.Update != "" {
+			note += ", " + line.Update + " is available"
+		}
+		if line.Error != "" {
+			note += ": " + line.Error
+		}
+		fmt.Printf("%s %-8s %-22s %s\n", mark, coreNames[line.ID], line.Mihomo, note)
+	}
+	if !st.CanDownload {
+		fmt.Println("this copy was built by hand: other cores and updates come with releases")
+	}
 }
 
 // printHelperInstall says how the tunnel gets the core that runs next.
@@ -137,9 +204,12 @@ func printHelperInstall(m *cores.Manager) {
 	if runtime.GOOS == "windows" {
 		run, quoted = "as administrator: flintctl", func(s string) string { return `"` + s + `"` }
 	}
-	if dir, line := m.HelperCore(); dir != "" {
+	switch dir, line := m.HelperCore(); {
+	case dir != "":
 		fmt.Printf("for the tunnel, install the helper with it, %s helper install -core-dir %s -core-line %s\n", run, quoted(dir), line)
-	} else {
+	case line != "":
+		fmt.Printf("for the tunnel, install the helper with it, %s helper install -core-line %s\n", run, line)
+	default:
 		fmt.Printf("for the tunnel, install the helper again, %s helper install\n", run)
 	}
 }
