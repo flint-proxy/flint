@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-30
+
+One core, and groups that leave a dead server.
+
 - All systems: Flint now has one core, mihomo with current browser fingerprints and our fixes for Xray servers. `mainline` and `full` are no longer offered; a copy that ran one of them goes on with the built-in core. **Settings › System › Core** shows the version and its updates, and `flintctl core` has `list`, `update` and `remove`.
 - All systems: the core is now `v1.19.36-flint.1`: the version of upstream mihomo, then the number of our build.
 - All systems: `fallback`, `url-test` and `load-balance` groups leave a server that stopped answering after two timed-out connections. With little traffic they could stay on it for minutes, until the next scheduled check.
