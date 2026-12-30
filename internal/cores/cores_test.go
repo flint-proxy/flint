@@ -21,64 +21,38 @@ import (
 	"github.com/oviron/flint/internal/update"
 )
 
-func TestLinesAndVersions(t *testing.T) {
-	lines := Lines()
-	if len(lines) != 3 || lines[0] != Compat || lines[1] != Mainline || lines[2] != Full {
-		t.Fatalf("Lines() = %v, want compat, mainline, full", lines)
-	}
+// secondLine stands beside the built-in line, as other lines once did.
+const secondLine = "second"
+
+func TestMain(m *testing.M) {
+	allLines = append(allLines, secondLine)
+	os.Exit(m.Run())
+}
+
+func TestReleaseFile(t *testing.T) {
 	own := Own()
-	if own.API < 1 || len(own.Mihomo) != len(lines) {
-		t.Fatalf("release.json = %+v", own)
-	}
-	for _, line := range lines[1:] {
-		if v := pinned(t, line); own.label(line, v) != own.Mihomo[line] {
-			t.Errorf("release.json says %q for %s, its module file %q: run scripts/cores.sh tidy", own.Mihomo[line], line, v)
-		}
-	}
-	if v := own.Mihomo[Compat]; !strings.Contains(v, "-compat.") {
-		t.Errorf("the compat line pins %q, not a compat release of the fork", v)
-	}
-	if v := own.Mihomo[Full]; !strings.Contains(v, "-full.") {
-		t.Errorf("the full line pins %q, not a full release of the fork", v)
-	}
-	if v := pinned(t, Mainline); strings.Contains(v, "-") {
-		t.Errorf("the mainline pins %q, not an upstream release", v)
+	if v := own.Mihomo[Compat]; own.API < 1 || len(own.Mihomo) != 1 || !strings.Contains(v, "-flint.") {
+		t.Fatalf("release.json = %+v, want one flint release of mihomo", own)
 	}
 }
 
-// pinned is the mihomo a line's module file names: its replace, else its
-// require.
-func pinned(t *testing.T, line string) string {
-	t.Helper()
-	b, err := lineFiles.ReadFile("lines/" + line + ".mod")
-	if err != nil {
-		t.Fatal(err)
-	}
-	required, replaced := "", ""
-	for _, l := range strings.Split(string(b), "\n") {
-		f := strings.Fields(strings.TrimPrefix(l, "require "))
-		switch {
-		case len(f) == 5 && f[0] == "replace" && f[1] == mihomoModule:
-			replaced = f[4]
-		case len(f) == 2 && f[0] == mihomoModule:
-			required = f[1]
+// A line that is gone is no choice: the core the app carries runs.
+func TestChoiceOfALineThatIsGone(t *testing.T) {
+	m := newManager(t, newServer(t))
+	for _, line := range []string{"full", "mainline"} {
+		if err := m.save(line); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(m.Dir, "1.4", line), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if m.Selected() != BuiltIn || m.Path() != m.BuiltInPath {
+			t.Fatalf("%s: Selected = %s, Path = %s", line, m.Selected(), m.Path())
 		}
 	}
-	if replaced != "" {
-		return replaced
-	}
-	return required
-}
-
-func TestLineOf(t *testing.T) {
-	for version, want := range map[string]string{
-		"v1.19.35-compat.2": Compat,
-		"v1.19.35-full.1":   Full,
-		"v1.19.35-utls.1":   "fork",
-	} {
-		if got := lineOf(version); got != want {
-			t.Errorf("lineOf(%s) = %s, want %s", version, got, want)
-		}
+	m.clean()
+	if _, err := os.Stat(filepath.Join(m.Dir, "1.4")); !os.IsNotExist(err) {
+		t.Fatal("the cores of the lines that are gone are still there")
 	}
 }
 
@@ -89,16 +63,16 @@ func TestNames(t *testing.T) {
 		}
 	}
 	id := ID{API: 1, Serial: 4}
-	name := Asset(id, Full, "v1.19.36-full.2", "darwin", "arm64")
-	if name != "Flint-core-1.4-full-v1.19.36-full.2-macos-arm64.gz" {
+	name := Asset(id, secondLine, "v1.19.36-full.2", "darwin", "arm64")
+	if name != "Flint-core-1.4-second-v1.19.36-full.2-macos-arm64.gz" {
 		t.Fatalf("Asset = %s", name)
 	}
 	sums := []byte("aa  Flint-1.2.3-core-full-macos-arm64.gz\nbb  " + name + "\n")
-	f, err := findFile(sums, Full, "darwin", "arm64")
+	f, err := findFile(sums, secondLine, "darwin", "arm64")
 	if err != nil || f.id != id || f.mihomo != "v1.19.36-full.2" || f.name != name {
 		t.Fatalf("findFile = %+v, %v", f, err)
 	}
-	for _, c := range [][3]string{{Compat, "darwin", "arm64"}, {Full, "linux", "arm64"}} {
+	for _, c := range [][3]string{{Compat, "darwin", "arm64"}, {secondLine, "linux", "arm64"}} {
 		if f, err := findFile(sums, c[0], c[1], c[2]); err == nil {
 			t.Errorf("findFile(%v) = %+v", c, f)
 		}
@@ -106,11 +80,11 @@ func TestNames(t *testing.T) {
 }
 
 func TestLabel(t *testing.T) {
-	r := Release{Mihomo: map[string]string{Compat: "v1.19.36-compat.2-r5", Full: "v1.19.36-full.2"}}
+	r := Release{Mihomo: map[string]string{Compat: "v1.19.36-compat.2-r5", secondLine: "v1.19.36-full.2"}}
 	for _, c := range [][3]string{
 		{Compat, "v1.19.36-compat.2", "v1.19.36-compat.2-r5"},
 		{Compat, "v1.19.36-compat.20", "v1.19.36-compat.20"},
-		{Full, "v1.19.36-full.2", "v1.19.36-full.2"},
+		{secondLine, "v1.19.36-full.2", "v1.19.36-full.2"},
 	} {
 		if got := r.label(c[0], c[1]); got != c[2] {
 			t.Errorf("label(%s, %s) = %s, want %s", c[0], c[1], got, c[2])
@@ -232,7 +206,7 @@ func newManager(t *testing.T, s *testServer) *Manager {
 	if err := os.WriteFile(builtIn, []byte(script(core(ID{1, 3}, Compat, "v3-compat.1"))), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	own := Release{ID: ID{1, 3}, Mihomo: map[string]string{Compat: "v3-compat.1", Mainline: "v3", Full: "v3-full.1"}}
+	own := Release{ID: ID{1, 3}, Mihomo: map[string]string{Compat: "v3-compat.1", secondLine: "v3-second.1"}}
 	m := &Manager{Dir: filepath.Join(dir, "cores"), Version: "1.2.3", Release: true, BuiltInPath: builtIn,
 		own: &own, api: s.url, keys: s.keys}
 	m.ReadBuiltIn()
@@ -322,22 +296,22 @@ func TestSelectAndUpdateOfTheApp(t *testing.T) {
 	s := newServer(t)
 	m := newManager(t, s)
 	ctx := context.Background()
-	s.add(t, ID{1, 4}, true, core(ID{1, 4}, Compat, "v4-compat.1"), core(ID{1, 4}, Full, "v4-full.1"), core(ID{1, 4}, Mainline, "v3"))
-	if err := m.Select(ctx, Full); err != nil {
+	s.add(t, ID{1, 4}, true, core(ID{1, 4}, Compat, "v4-compat.1"), core(ID{1, 4}, secondLine, "v4-second.1"))
+	if err := m.Select(ctx, secondLine); err != nil {
 		t.Fatal(err)
 	}
-	if st := m.State(); st.Selected != Full || st.Active != Full || !strings.HasPrefix(m.Path(), m.Dir) || m.Expected() == "" {
+	if st := m.State(); st.Selected != secondLine || st.Active != secondLine || !strings.HasPrefix(m.Path(), m.Dir) || m.Expected() == "" {
 		t.Fatalf("State = %+v", st)
 	}
-	if m.Remove(Full) == nil {
+	if m.Remove(secondLine) == nil {
 		t.Fatal("the chosen core was removed")
 	}
 	// A release that did not change the line is no update of it.
-	s.add(t, ID{1, 5}, true, core(ID{1, 5}, Full, "v4-full.1"), core(ID{1, 5}, Compat, "v5-compat.1"))
+	s.add(t, ID{1, 5}, true, core(ID{1, 5}, secondLine, "v4-second.1"), core(ID{1, 5}, Compat, "v5-compat.1"))
 	if err := m.Check(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if l := lineIn(m, Full); l.Update != "" {
+	if l := lineIn(m, secondLine); l.Update != "" {
 		t.Fatalf("line = %+v", l)
 	}
 	// The next version of the app keeps a core that is not older than it.
@@ -349,10 +323,10 @@ func TestSelectAndUpdateOfTheApp(t *testing.T) {
 		n.clean()
 		return n
 	}
-	if n := later(ID{1, 4}); !n.ready(Full) || n.Selected() != Full {
+	if n := later(ID{1, 4}); !n.ready(secondLine) || n.Selected() != secondLine {
 		t.Fatal("a core that fits was dropped")
 	}
-	if n := later(ID{1, 5}); n.ready(Full) || n.Path() != n.BuiltInPath {
+	if n := later(ID{1, 5}); n.ready(secondLine) || n.Path() != n.BuiltInPath {
 		t.Fatal("a core older than the app runs")
 	}
 }
@@ -401,12 +375,12 @@ func TestDownloadRefuses(t *testing.T) {
 		line    string
 		wantErr string
 	}{
-		"unsigned":     {info: core(id, Full, "v4"), wantErr: "no full core"},
-		"other serial": {sign: true, info: core(ID{1, 5}, Full, "v4"), wantErr: "not full 1.4"},
-		"other API":    {sign: true, info: core(ID{2, 4}, Full, "v4"), wantErr: "not full 1.4"},
-		"tampered":     {sign: true, info: core(id, Full, "v4"), tamper: true, wantErr: "not the one the release signed"},
-		"hand-built":   {sign: true, info: core(id, Full, "v4"), hand: true, wantErr: "built by hand"},
-		"unknown line": {sign: true, info: core(id, Full, "v4"), line: "nope", wantErr: "no core"},
+		"unsigned":     {info: core(id, secondLine, "v4"), wantErr: "no second core"},
+		"other serial": {sign: true, info: core(ID{1, 5}, secondLine, "v4"), wantErr: "not second 1.4"},
+		"other API":    {sign: true, info: core(ID{2, 4}, secondLine, "v4"), wantErr: "not second 1.4"},
+		"tampered":     {sign: true, info: core(id, secondLine, "v4"), tamper: true, wantErr: "not the one the release signed"},
+		"hand-built":   {sign: true, info: core(id, secondLine, "v4"), hand: true, wantErr: "built by hand"},
+		"unknown line": {sign: true, info: core(id, secondLine, "v4"), line: "nope", wantErr: "no core"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newServer(t)
@@ -422,7 +396,7 @@ func TestDownloadRefuses(t *testing.T) {
 			m.Release = !c.hand
 			line := c.line
 			if line == "" {
-				line = Full
+				line = secondLine
 			}
 			err := m.Select(context.Background(), line)
 			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
@@ -437,7 +411,7 @@ func TestDownloadRefuses(t *testing.T) {
 
 func TestVerify(t *testing.T) {
 	s := newServer(t)
-	s.add(t, ID{1, 4}, true, core(ID{1, 4}, Full, "v4"))
+	s.add(t, ID{1, 4}, true, core(ID{1, 4}, secondLine, "v4"))
 	dir := t.TempDir()
 	for n, b := range s.files {
 		target := strings.TrimPrefix(n, "1.4/")
@@ -451,25 +425,25 @@ func TestVerify(t *testing.T) {
 		return err
 	}
 	for _, own := range []ID{{1, 4}, {1, 2}} {
-		if err := check(own, Full); err != nil {
+		if err := check(own, secondLine); err != nil {
 			t.Fatalf("a signed core does not check for %v: %v", own, err)
 		}
 	}
-	if check(ID{1, 5}, Full) == nil {
+	if check(ID{1, 5}, secondLine) == nil {
 		t.Fatal("a core older than the build checks")
 	}
-	if check(ID{2, 1}, Full) == nil {
+	if check(ID{2, 1}, secondLine) == nil {
 		t.Fatal("a core of another API checks")
 	}
 	if check(ID{1, 4}, Compat) == nil {
 		t.Fatal("a core of another line checks")
 	}
 	os.WriteFile(filepath.Join(dir, pqSigName), []byte("\n"), 0o600)
-	if check(ID{1, 4}, Full) == nil {
+	if check(ID{1, 4}, secondLine) == nil {
 		t.Fatal("a core with an empty ML-DSA-65 signature checks")
 	}
 	os.Remove(filepath.Join(dir, pqSigName))
-	if check(ID{1, 4}, Full) == nil {
+	if check(ID{1, 4}, secondLine) == nil {
 		t.Fatal("a core without the ML-DSA-65 signature checks")
 	}
 }

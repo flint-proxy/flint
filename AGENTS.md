@@ -18,20 +18,19 @@ menu of Windows and Linux (`internal/tray`).
 
 ## Constraints
 
-- The built-in core is the `compat` layer of `oviron/mihomo`, pinned by the
-  `replace` lines in `go.mod`, the same core the phone runs. Do not move it to
-  another layer or to upstream without a decision. The other lines the person
-  may choose (`mainline`, upstream mihomo, and `full`) are the alternate
-  module files in `internal/cores/lines`, written from `go.mod` by
-  `scripts/cores.sh tidy` (its table holds their versions); run it after any
-  change of `go.mod`, a dependency bump included, or CI fails.
+- The core is `oviron/mihomo`, one branch (`compat`) of upstream mihomo with
+  our fixes, pinned by the `replace` lines in `go.mod`, the same core the phone
+  runs. Do not move it to upstream or add another line of cores without a
+  decision. Its versions are `v<mihomo>-flint.<n>`. After a change of mihomo in
+  `go.mod` run `scripts/cores.sh tidy`, or CI fails. `compat` stays the name of
+  the line in file names and settings (`cores.Compat`), which released apps know.
 - Cores are released apart from the app, as `core-API.SERIAL` releases of this
   repository, and the app updates them itself (`internal/cores`).
   `internal/cores/lines/release.json` is the release the source stands at.
   `API` is the contract between the app or the helper and a core: raise it by
   hand when a core built before a change would not serve an app built after it,
   or the other way round (`cores.ID` says what counts). `SERIAL` grows with the
-  cores; `scripts/cores.sh tidy` raises it when a line's mihomo changes, and
+  cores; `scripts/cores.sh tidy` raises it when the mihomo changes, and
   `scripts/cores.sh raise` for another change of the core. The app and the
   helper take a core only of their own API, never one older than they were
   built with, and only with `SHA256SUMS` signed by both release keys. Root
@@ -44,9 +43,6 @@ menu of Windows and Linux (`internal/tray`).
   for an install only before the tunnel starts, unlike `Outdated`.
 - `releases/latest` is what every copy of Flint follows for its own updates: a
   core release is published with `make_latest: false`, always.
-- A core whose mihomo lacks a fingerprint the import writes runs the one it
-  was made from (`core.adaptFingerprint`: `chrome155` → `chrome` on
-  `mainline`) and says so in its log.
 - An import never drops a field it does not understand: it refuses the entry and
   says which field. A profile that connects with a setting missing is worse
   than one that does not import. Only what Xray's client itself ignores, and in
@@ -112,10 +108,9 @@ menu of Windows and Linux (`internal/tray`).
 - `internal/policy` — routing policy documents.
 - `internal/compile` — server + policy → the config the core runs.
 - `internal/core` — mihomo inside a process.
-- `internal/cores` — the choice of core and its updates: the lines, core
-  releases, downloads and their checks; `flint-core -version` says what a core
-  is. `scripts/cores.sh` writes the lines' module files and `release.json`,
-  builds the cores of a core release and checks them.
+- `internal/cores` — the updates of the core: core releases, downloads and
+  their checks; `flint-core -version` says what a core is. `scripts/cores.sh`
+  writes `release.json`, builds the core of a core release and checks it.
 - `internal/helper` — the supervisor and its protocol: privileged in the
   helper for the tunnel, in the app for the other modes. It checks the server
   and the rules it is handed and builds the config itself; it links no core
@@ -188,12 +183,10 @@ menu of Windows and Linux (`internal/tray`).
 make check        # gofmt, go vet, go test
 make app          # tools, bridge, Swift build, dist/Flint.app (ad hoc signed)
 make app-dev      # CHANNEL=dev: dist/Flint Dev.app (io.github.oviron.flint.dev, flint-dev store/port/helper)
-scripts/cores.sh tidy   # after a change of go.mod: the other lines' module files, release.json
+scripts/cores.sh tidy   # after a change of mihomo in go.mod: release.json
 ```
 
-A change that touches mihomo's side (`internal/core`, `cmd/flint-core`) is
-also tested on the other lines: `go test -modfile=internal/cores/lines/<line>.mod
-./internal/core/...`. A hand-built copy has no release and offers only the
+A hand-built copy has no release and runs only the
 built-in core; the downloads are checked end to end with a build whose
 `build.Channel` is `release` and whose `release.json` stands below the
 published core release.
@@ -245,9 +238,8 @@ with `nft` installed; CI skips it.
 CI (`.github/workflows/ci.yml`) runs on `main` and pull requests into
 it, but not for changes to the READMEs, `LICENSE` or `docs/` alone. It runs
 gitleaks; the Go checks on Linux (with `-race`), macOS and Windows; govulncheck
-for every build; and builds the three apps. It also checks that the other
-lines' module files follow `go.mod`, tests and scans their cores, and checks
-that each built core says the line it is. The Linux job also runs
+for every build; and builds the three apps. It also checks that
+`release.json` follows `go.mod` and that a built core says what it is. The Linux job also runs
 shellcheck on the scripts, builds the packages, validates the desktop file
 and the metainfo, runs lintian on the deb, and installs each x64 package in a
 clean Ubuntu, Fedora and Arch container, runs `flintctl version` and
@@ -266,8 +258,8 @@ keys before it publishes, so nothing else is needed. The public halves are
 `SHA256SUMS.sig` is missing or does not check is not offered.
 
 A new core alone needs no release of the app: after the change is on `main`,
-tag it `core-$(scripts/cores.sh release)`. `core-release.yml` builds three
-lines for five systems, signs their sums with the same two keys and publishes
+tag it `core-$(scripts/cores.sh release)`. `core-release.yml` builds it
+for five systems, signs the sums with the same two keys and publishes
 them; nothing else is needed. The keys are secrets of the `core-signing`
 environment, which only `v*` and `core-*` tags may use, and only the `sign`
 job of each workflow reads them. `make sign-release TAG=…` checks the

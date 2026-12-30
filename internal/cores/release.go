@@ -44,18 +44,14 @@ func parseID(s string) (ID, bool) {
 type Release struct {
 	ID
 	// Mihomo is the version of mihomo of each line. A core changed without
-	// its mihomo carries the serial it changed at: v1.19.36-compat.2-r5.
+	// its mihomo carries the serial it changed at: v1.19.36-flint.1-r5.
 	Mihomo map[string]string `json:"mihomo"`
 }
 
 // Own is the core release this program was built with.
 func Own() Release {
 	var r Release
-	b, err := lineFiles.ReadFile("lines/release.json")
-	if err == nil {
-		err = json.Unmarshal(b, &r)
-	}
-	if err != nil {
+	if err := json.Unmarshal(releaseFile, &r); err != nil {
 		panic(err) // embedded, and read by the tests
 	}
 	return r

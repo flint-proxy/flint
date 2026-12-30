@@ -410,19 +410,17 @@ public sealed class SettingsPage : IPage
         coreNote = Ui.Text("", 12, null, Ui.Secondary, wrap: true);
         coreNoteRow = new Border { Padding = new Thickness(16, 12, 16, 12), Child = coreNote };
         coreGroup = Group(
-            StackedRow(L.T("Core"), L.T("Choose the build of mihomo that runs. New builds come apart from Flint's own updates; each is checked against its release's signature.")),
+            StackedRow(L.T("Core"), L.T("The build of mihomo that runs. New builds come apart from Flint's own updates; each is checked against its release's signature.")),
             coreRows);
         return coreGroup;
     }
 
     /// The line's name is the product's, the same in every language.
-    static string CoreTitle(string id) => id.Length == 0 ? id : char.ToUpperInvariant(id[0]) + id.Substring(1);
+    static string CoreTitle(string id) => id == "compat" ? "mihomo" : id;
 
     static string CoreAbout(string id) => id switch
     {
-        "compat" => L.T("Recommended. Flint's build of mihomo: the fork's browser fingerprints and fixes for Xray servers."),
-        "mainline" => L.T("mihomo as its authors release it, without the fork's fingerprints: chrome155 runs as chrome."),
-        "full" => L.T("Compat with the fork's Xray client features: Finalmask, Mux.Cool, MASQUE, XDRIVE. Flint's import does not write their settings yet."),
+        "compat" => L.T("mihomo with the fingerprints of current browsers and fixes for Xray servers."),
         _ => "",
     };
 
@@ -504,7 +502,7 @@ public sealed class SettingsPage : IPage
 
         var st = A.S.Status;
         var notes = new List<string>();
-        if (!c.CanDownload) notes.Add(L.T("Other cores come with the releases on GitHub; this copy was built by hand."));
+        if (!c.CanDownload) notes.Add(L.T("Updates of the core come with the releases on GitHub; this copy was built by hand."));
         // In the tunnel the next connection takes the chosen core only once
         // the helper is updated, so that is the one note then.
         if (st.CorePending) notes.Add(L.T("The tunnel runs the chosen core once the helper is updated."));

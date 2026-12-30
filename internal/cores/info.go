@@ -2,7 +2,6 @@ package cores
 
 import (
 	"runtime/debug"
-	"strings"
 
 	"github.com/oviron/flint/internal/build"
 )
@@ -15,7 +14,7 @@ type Info struct {
 	// API and Serial are the core release its source stood at; see ID.
 	API    int `json:"api"`
 	Serial int `json:"serial"`
-	// Line is the line of mihomo it links: compat, full or mainline.
+	// Line is the line of cores it belongs to.
 	Line string `json:"line"`
 	// Mihomo is the version of mihomo it links, as its module names it, with
 	// the revision of the core when it has one (Release.Mihomo).
@@ -28,8 +27,7 @@ func (i Info) ID() ID { return ID{API: i.API, Serial: i.Serial} }
 const mihomoModule = "github.com/metacubex/mihomo"
 
 // Self is the Info of the running program, read from what the linker
-// recorded: the line is the replace of mihomo, so the module files are the
-// one place it is written.
+// recorded.
 func Self() Info {
 	own := Own()
 	info := Info{Build: build.Version, API: own.API, Serial: own.Serial}
@@ -41,22 +39,11 @@ func Self() Info {
 		if dep.Path != mihomoModule {
 			continue
 		}
+		info.Line, info.Mihomo = Compat, dep.Version
 		if dep.Replace != nil {
-			info.Line, info.Mihomo = lineOf(dep.Replace.Version), dep.Replace.Version
-		} else {
-			info.Line, info.Mihomo = Mainline, dep.Version
+			info.Mihomo = dep.Replace.Version
 		}
 	}
 	info.Mihomo = own.label(info.Line, info.Mihomo)
 	return info
-}
-
-// lineOf names the line of a fork release: v1.19.35-compat.2 is compat.
-func lineOf(version string) string {
-	for _, line := range []string{Compat, Full} {
-		if strings.Contains(version, "-"+line+".") {
-			return line
-		}
-	}
-	return "fork"
 }

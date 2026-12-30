@@ -9,7 +9,7 @@ lets an attacker do.
 
 Only the latest release is fixed. Problems of the core itself belong to
 [mihomo](https://github.com/MetaCubeX/mihomo) unless they come from the
-`compat` or `full` layer of [oviron/mihomo](https://github.com/oviron/mihomo).
+changes of [oviron/mihomo](https://github.com/oviron/mihomo).
 
 ## What runs with privileges
 
