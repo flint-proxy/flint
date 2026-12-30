@@ -63,7 +63,9 @@ app: tools swift
 	cp flintctl flint-helper flint-core "$(APP_BUNDLE)/Contents/MacOS/"
 	# SwiftPM stamps the binary with the deployment target as its SDK, and the
 	# system then draws the app the old way. Put the SDK it was built with.
-	vtool -set-build-version macos 15.0 $$(xcrun --show-sdk-version) -replace \
+	# Without that SDK the window comes out broken, so no version is an error.
+	sdk=$$(xcrun --sdk macosx --show-sdk-version) && test -n "$$sdk" && \
+	vtool -set-build-version macos 15.0 "$$sdk" -replace \
 		-output "$(APP_BUNDLE)/Contents/MacOS/Flint" macos/.build/release/Flint
 	cp macos/Resources/Info.plist "$(APP_BUNDLE)/Contents/"
 	plutil -replace CFBundleIdentifier -string "$(APP_ID)" "$(APP_BUNDLE)/Contents/Info.plist"

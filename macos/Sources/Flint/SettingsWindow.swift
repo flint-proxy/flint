@@ -146,7 +146,7 @@ private final class CoreRow: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     private static let about = [
-        "compat": L("mihomo with the fingerprints of current browsers and fixes for Xray servers."),
+        "compat": L("The fingerprints of current browsers and fixes for Xray servers included."),
     ]
 
     /// The one in use is the one the next start runs, so a line that is
@@ -161,7 +161,7 @@ private final class CoreRow: NSView {
         let replaced = line.downloaded ?? false
         let newer = line.update ?? ""
         builtInTag.isHidden = !builtIn || replaced
-        version.stringValue = line.mihomo.isEmpty ? "" : "mihomo " + line.mihomo
+        version.stringValue = line.mihomo
         if !newer.isEmpty { version.stringValue += " · " + String(format: L("%@ is available"), newer) }
         version.isHidden = line.mihomo.isEmpty
         problem.stringValue = line.error ?? ""
