@@ -56,7 +56,7 @@ func cmdStatus(_ *store.Store, _ []string) error {
 	}
 	fmt.Println(text)
 	if c := status.Core; c != nil && c.Line != "" {
-		fmt.Printf("core: %s, mihomo %s\n", c.Line, c.Mihomo)
+		fmt.Printf("core: mihomo %s\n", c.Mihomo)
 	}
 	return nil
 }
