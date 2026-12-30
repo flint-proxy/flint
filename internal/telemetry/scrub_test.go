@@ -89,7 +89,7 @@ func TestScrubLog(t *testing.T) {
 	}
 	for _, kept := range []string{
 		`time="2026-12-10T12:00:00.123456+03:00" level=info msg="[TCP] <source> --> <address>:443"`,
-		`[TCP] dial <proxy> <source> --> <address>:8080 error: dial tcp: lookup <host>: no such host"`,
+		`[TCP] dial <name> <source> --> <address>:8080 error: dial tcp: lookup <host>: no such host"`,
 		`error: connect to <host>:443 failed"`,
 		`replace domain [<address>]-->[<address>]`,
 		`read tcp 127.0.0.1:5000-><host>:443: read: connection reset by peer`,
@@ -221,5 +221,24 @@ func TestX509ErrorsAreCategories(t *testing.T) {
 	line := `level=warning msg="[TCP] dial Work 127.0.0.1:50000 --> 203.0.113.9:443 error: x509: certificate is valid for 100 names, but none matched Gateway"`
 	if got := ScrubLog(line); !strings.HasSuffix(got, `error: x509: certificate name mismatch"`) {
 		t.Errorf("%q", got)
+	}
+}
+
+// A line of the core's log pasted into the text of a report.
+func TestScrubPastedLogLine(t *testing.T) {
+	withIdentity(t, "/home/tester", "tester", false)
+	text := strings.Join([]string{
+		"It stops after a minute, the log says:",
+		`[TCP] dial Home Server (match DomainSuffix/office.example) 127.0.0.1:50124 --> Office.example:443 error: dial tcp: lookup workstation: no such host`,
+		`[TCP] 127.0.0.1:50123(Safari, uid=501) --> nas:443 match DomainSuffix(office.example) using Work VPN[node-1]`,
+	}, "\n")
+	got := release{}.reportEvent(text, "", time.Now()).Message.Formatted
+	for _, secret := range []string{"Home Server", "Office", "office", "workstation", "nas", "Work VPN", "node-1"} {
+		if strings.Contains(got, secret) {
+			t.Errorf("%q is left in\n%s", secret, got)
+		}
+	}
+	if !strings.HasPrefix(got, "It stops after a minute, the log says:\n") {
+		t.Errorf("the person's words went:\n%s", got)
 	}
 }

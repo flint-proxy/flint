@@ -15,8 +15,8 @@ import (
 // Scrub takes what can name the person, their servers or their keys out of
 // a text bound for a report: the home folder and the user name, links of any
 // scheme (share links included), values of credential keys (password: …,
-// "uuid":"…"), e-mails, UUIDs, IP addresses, host names and long key-like
-// tokens. Stack frames do not go through it; their paths go through
+// "uuid":"…"), e-mails, UUIDs, IP addresses, host names, names of proxies
+// and groups in the core's lines, and long key-like tokens. Stack frames do not go through it; their paths go through
 // ScrubPath alone.
 //
 // The rules after the home folder and the user name are TelemetryScrubber.kt
@@ -57,7 +57,36 @@ const (
 	// (obfs-password, api_key, access-token).
 	scrubSecretKeys = `password|passwd|pass|pwd|secret|token|auth|authorization|key|private-key|public-key|` +
 		`psk|uuid|short-id|sid|obfs-password`
+
+	// Source files: Main.kt:12 is a line, not a host with a port. Extensions
+	// that are also top-level domains (.rs, .cc, .py) are not here.
+	scrubSourceExtensions = `kt|kts|java|dart|go|c|cpp|h|m|swift|js|ts`
+
+	// A rule's payload or a destination inside a lookbehind, which Android's
+	// engine wants bounded: 512 is far beyond what the core writes.
+	scrubToken = `[^\x00-\x20\x7F]{1,512}`
+
+	// The core's rule types whose payload names a site, a user or a listener.
+	scrubNamingRules = `Domain|DomainSuffix|DomainKeyword|DomainRegex|DomainWildcard|InUser|InName|RematchName|SubRules|AND|OR|NOT`
+
+	// Words that follow "lookup" in errors and are not hosts.
+	scrubNotHosts = `failed|error|timeout|timed|is|was|of|for|on|in|to|the|a|an|localhost`
 )
+
+// scrubAnyCase spells a pattern of lowercase letters in both cases, as
+// Android does: key -> [kK][eE][yY]. Folding case over all of Unicode takes
+// the Kelvin sign for a K.
+func scrubAnyCase(pattern string) string {
+	var b strings.Builder
+	for _, r := range pattern {
+		if r >= 'a' && r <= 'z' {
+			b.WriteString("[" + string(r) + string(r-'a'+'A') + "]")
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
 
 // scrubTimeout bounds one rule on one text: a text that takes longer is not
 // sent at all rather than sent unscrubbed.
@@ -84,8 +113,8 @@ var urlRule = sync.OnceValue(func() *regexp2.Regexp {
 var scrubRuleList = sync.OnceValue(func() []scrubRule {
 	// `key: value`, `key=value`, `"key":"value"`; case-insensitive. The key,
 	// the separator and the quotes stay, the value goes.
-	keyValue := scrubRegex(`(?<![\w-])((?:[A-Za-z0-9]+[_-])*(?:`+scrubSecretKeys+`))("?[ \t]*[:=][ \t]*)`+
-		`("[^"\r\n]*"|'[^'\r\n]*'|[^ \t\r\n"',&;}\]]+)`, regexp2.IgnoreCase)
+	keyValue := scrubRegex(`(?<![\w-])((?:[A-Za-z0-9]+[_-])*(?:`+scrubAnyCase(scrubSecretKeys)+`))("?[ \t]*[:=][ \t]*)`+
+		`("[^"\r\n]*"|'[^'\r\n]*'|[^ \t\r\n"',&;}\]]+)`, 0)
 	maskValue := func(m regexp2.Match) string {
 		groups := m.Groups()
 		key, separator, value := groups[1].String(), groups[2].String(), groups[3].String()
@@ -107,6 +136,36 @@ var scrubRuleList = sync.OnceValue(func() []scrubRule {
 			`|(?:`+scrubHex+`(?::`+scrubHex+`){0,6})?::(?:`+scrubHex+`(?::`+scrubHex+`){0,6})?)`+
 			`(?:%[0-9A-Za-z_.-]+)?(?![\w:]|\.\d)`, 0), placeholder: "<ip>"},
 		{re: scrubRegex(`(?<![\w.])(?!127\.)(?!0\.0\.0\.0(?![\w.]))`+scrubV4+`(?![\w-]|\.\d)`, 0), placeholder: "<ip>"},
+		// A dotted name with a port is a host even when it reads like code
+		// (Office.example:443, also with a final dot); a source file and its
+		// line (Main.kt:12) is not.
+		{re: scrubRegex(`(?<![A-Za-z0-9_.@/\\$<-])(?=[A-Za-z0-9.-]*[A-Za-z])`+
+			`(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z0-9-]{1,63}`+
+			`(?:\.|(?<!\.(?:`+scrubSourceExtensions+`)))(?=:[0-9]{1,5}(?![0-9.]))`, 0), placeholder: "<host>"},
+		// A name without dots where Go and Java put the host: after "dial tcp"
+		// and "lookup" (not the words that follow "lookup" in errors), after
+		// "-->" when a port follows, and in `resolve host "…"`. Not times or
+		// addresses already replaced. A non-ASCII letter does not end the name.
+		{re: scrubRegex(`(?<=(?:^|[^A-Za-z0-9_])(?:dial (?:tcp|udp)[46]?|lookup) {1,4})`+
+			`(?![<\[])(?!(?:`+scrubNotHosts+`)(?![A-Za-z0-9._\[(-]|[^\x00-\x7F]))`+
+			`(?=(?:[A-Za-z0-9._-]|[^\x00-\x7F])*[A-Za-z])`+
+			`[A-Za-z0-9](?:[A-Za-z0-9._-]|[^\x00-\x7F])*(?![A-Za-z0-9._\[(-]|[^\x00-\x7F])`, 0), placeholder: "<host>"},
+		{re: scrubRegex(`(?<=(?:^|[^A-Za-z0-9_])--> {1,4})(?![<\[])(?=[A-Za-z0-9._-]*[A-Za-z])`+
+			`[A-Za-z0-9][A-Za-z0-9._-]{0,252}(?=:[0-9])`, 0), placeholder: "<host>"},
+		{re: scrubRegex(`(?<=resolve host ")(?![<\[])[^"\r\n]{1,253}(?=")`, 0), placeholder: "<host>"},
+		// What a rule names, in `(match DomainSuffix/office.example) <source> -->`
+		// and `match DomainSuffix(office.example) using`: a domain in any
+		// script, with dots or without, and rules within a rule.
+		{re: scrubRegex(`(?<=\(match (?:`+scrubNamingRules+`)/)[^\r\n]+?`+
+			`(?=\) [^ \t\r\n(]+(?:\([^\r\n]{0,256}?\))? --> )`, 0), placeholder: "<rule>"},
+		{re: scrubRegex(`(?<= match (?:`+scrubNamingRules+`)\()[^\r\n]+?(?=\) using )`, 0), placeholder: "<rule>"},
+		// Names of proxies and groups in the core's lines: `dial <proxy> (match …)`,
+		// `] dial <proxy> <source>[(app, uid=…)] --> …`, and the chain after
+		// `match <rule> using`, `doesn't match any rule using` and `--> <dst>:<port> using`.
+		{re: scrubRegex(`(?<=(?:^|[^A-Za-z0-9_])dial )(?!(?:tcp|udp)[46]?[ :])[^\r\n]+?(?= \(match )`, 0), placeholder: "<name>"},
+		{re: scrubRegex(`(?<=\] dial )(?!<name>)[^\r\n]+?`+
+			`(?= [^ \t\r\n(]+(?:\([^\r\n]{0,256}?\))? --> )`, 0), placeholder: "<name>"},
+		{re: scrubRegex(`(?<=(?: match `+scrubToken+`| match (?:RuleSet|Process[A-Za-z]{4,20})\([^\r\n]{0,512}\)| doesn't match any rule|--> `+scrubToken+`:[0-9]{1,5}) using )[^\r\n]+`, 0), placeholder: "<name>"},
 		// Dotted names. Not hosts: names under a code root, names with a
 		// lower-then-upper letter anywhere (MainActivity, getName), Type.member
 		// (a capitalised first label, then lowercase ones: Clash.load,
