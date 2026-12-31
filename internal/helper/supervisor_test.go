@@ -369,7 +369,12 @@ func TestACoreThatDiesUnderAFullGuardIsBroughtBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	kill(s)
-	waitFor(t, "the core is back", func() bool { st := s.Status(); return st.Running && !st.Blocked })
+	// Right after the kill the status is still that of the core that died: the
+	// guard went on with it, holds alone, and goes on again with the next one.
+	waitFor(t, "the core is back", func() bool {
+		st := s.Status()
+		return len(g.view().log) >= 3 && st.Running && !st.Blocked
+	})
 	if st := s.Status(); st.Server != "first" || st.Guard != GuardFull || !g.Holding() || g.view().tun != "utun9" {
 		t.Fatalf("got %+v, %v", st, g.view().log)
 	}
