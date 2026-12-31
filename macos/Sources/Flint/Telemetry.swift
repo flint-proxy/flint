@@ -3,7 +3,7 @@ import AppKit
 /// Opens the public description of what is sent.
 func openPrivacy() {
     let address = Model.shared.telemetry.privacy
-    if let url = URL(string: address.isEmpty ? "https://github.com/oviron/flint/blob/main/PRIVACY.md" : address) {
+    if let url = URL(string: address.isEmpty ? "https://github.com/flint-proxy/flint/blob/main/PRIVACY.md" : address) {
         NSWorkspace.shared.open(url)
     }
 }

@@ -34,7 +34,7 @@ import (
 )
 
 // Repo is where the releases are.
-const Repo = "oviron/flint"
+const Repo = "flint-proxy/flint"
 
 // PublicKey is the project's Ed25519 key, base64, that signs the sums of
 // every release. The private half is in the maintainer's keychain

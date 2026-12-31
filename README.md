@@ -1,18 +1,16 @@
 <div align="center">
 
-<img src="assets/icon-1024.png" alt="Flint" width="128" height="128">
-
-# Flint
+<a href="https://github.com/flint-proxy"><img src="https://raw.githubusercontent.com/flint-proxy/.github/main/brand/banner-flint.jpg" alt="Flint: native proxy client for macOS, Windows and Linux" width="100%"></a>
 
 **Native desktop proxy client for macOS, Windows and Linux, built on the mihomo core.**
 
 **English** · [Русский](README.ru.md)
 
 <p>
-  <a href="https://github.com/oviron/flint/releases/latest"><img src="https://img.shields.io/github/v/release/oviron/flint?style=flat-square&color=FF6B00&logo=github" alt="Latest Release"></a>
-  <a href="https://github.com/oviron/flint/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/oviron/flint/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI Status"></a>
-  <a href="https://github.com/oviron/flint/releases/latest"><img src="https://img.shields.io/badge/platforms-macOS%2015%2B%20%7C%20Windows%2010%2B%20%7C%20Linux-162B3D?style=flat-square" alt="Platforms"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/oviron/flint?style=flat-square&color=2B6CB0" alt="GPL-3.0 License"></a>
+  <a href="https://github.com/flint-proxy/flint/releases/latest"><img src="https://img.shields.io/github/v/release/flint-proxy/flint?style=flat-square&color=FF6B00&logo=github" alt="Latest Release"></a>
+  <a href="https://github.com/flint-proxy/flint/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/flint-proxy/flint/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI Status"></a>
+  <a href="https://github.com/flint-proxy/flint/releases/latest"><img src="https://img.shields.io/badge/platforms-macOS%2015%2B%20%7C%20Windows%2010%2B%20%7C%20Linux-162B3D?style=flat-square" alt="Platforms"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/flint-proxy/flint?style=flat-square&color=2B6CB0" alt="GPL-3.0 License"></a>
 </p>
 
 <p>
@@ -22,7 +20,7 @@
   <a href="#updates--verification">Verification</a> ·
   <a href="#how-it-runs">Architecture</a> ·
   <a href="#building-from-source">Build</a> ·
-  <a href="https://github.com/oviron/flint-android">Android App</a>
+  <a href="https://github.com/flint-proxy/flint-android">Android App</a>
 </p>
 
 <br>
@@ -39,7 +37,7 @@
 
 Flint pairs a single shared Go engine with a genuine native window on each OS: **AppKit** on macOS, **WPF** (.NET Framework 4.8) on Windows, and **GTK 4 with libadwaita** on Linux. No Electron, no embedded browser, no bundled runtime. Closing the window releases its memory while Flint stays in the menu bar, notification area or tray.
 
-Under the hood, Flint runs [oviron/mihomo](https://github.com/oviron/mihomo), mihomo v1.19.36 with current browser fingerprints and fixes for Xray-core servers, the same core as the companion Android app, [oviron/flint-android](https://github.com/oviron/flint-android). A second core, [Concord](https://github.com/oviron/concord), can be chosen instead; see [Core](#core).
+Under the hood, Flint runs [flint-proxy/mihomo](https://github.com/flint-proxy/mihomo), mihomo v1.19.36 with current browser fingerprints and fixes for Xray-core servers, the same core as the companion Android app, [flint-proxy/flint-android](https://github.com/flint-proxy/flint-android). A second core, [Concord](https://github.com/flint-proxy/concord), can be chosen instead; see [Core](#core).
 
 ## Features
 
@@ -96,7 +94,7 @@ Under the hood, Flint runs [oviron/mihomo](https://github.com/oviron/mihomo), mi
 
 ## Install
 
-Download the latest build from [GitHub Releases](https://github.com/oviron/flint/releases/latest).
+Download the latest build from [GitHub Releases](https://github.com/flint-proxy/flint/releases/latest).
 
 | Platform | Artifact | Requirements & Notes |
 | :--- | :--- | :--- |
@@ -156,7 +154,7 @@ rm -rf ~/.config/flint ~/.config/autostart/io.github.oviron.flint.desktop
 - **Linux:** the packages carry no package signature, and Flint has no package repository yet. Before installing, check the file against `SHA256SUMS` and its attestation (see [Updates & Verification](#updates--verification)):
   ```sh
   sha256sum -c SHA256SUMS --ignore-missing
-  gh attestation verify Flint-X.Y.Z-linux-x64.deb -R oviron/flint
+  gh attestation verify Flint-X.Y.Z-linux-x64.deb -R flint-proxy/flint
   ```
 
 </details>
@@ -190,8 +188,10 @@ Every release also publishes GitHub **SLSA build provenance attestations** tying
 
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing    # sha256sum on Linux
-gh attestation verify Flint-<version>-macos-arm64.dmg -R oviron/flint
+gh attestation verify Flint-<version>-macos-arm64.dmg -R flint-proxy/flint
 ```
+
+Files up to `0.8.0` were built before the repository moved here from `oviron`: for them, give `--owner oviron` in place of `-R flint-proxy/flint`.
 
 ## How It Runs
 
@@ -203,9 +203,9 @@ gh attestation verify Flint-<version>-macos-arm64.dmg -R oviron/flint
 
 ## Core
 
-Flint carries [mihomo](https://github.com/MetaCubeX/mihomo) with current browser TLS fingerprints (Chrome 155, Firefox 158) and fixes for Xray-core servers: [oviron/mihomo](https://github.com/oviron/mihomo) `v1.19.36-flint.4`. The first part of its version is the one of upstream mihomo, the second the number of our build on it.
+Flint carries [mihomo](https://github.com/MetaCubeX/mihomo) with current browser TLS fingerprints (Chrome 155, Firefox 158) and fixes for Xray-core servers: [flint-proxy/mihomo](https://github.com/flint-proxy/mihomo) `v1.19.36-flint.4`. The first part of its version is the one of upstream mihomo, the second the number of our build on it.
 
-In its place Flint can run [Concord](https://github.com/oviron/concord), a core written in Rust that reads the same configs. It is not part of the app: Flint downloads it when you choose it. mihomo stays the default.
+In its place Flint can run [Concord](https://github.com/flint-proxy/concord), a core written in Rust that reads the same configs. It is not part of the app: Flint downloads it when you choose it. mihomo stays the default.
 
 - **Choosing:** **Settings › System › Core**, or `flintctl core use concord` and `flintctl core use mihomo`. The choice takes effect at the next connection, in all three modes and for latency checks; servers, policies and settings stay as they are.
 - **What differs on Concord:** a server it cannot run exactly as imported is refused with the reason, never run without the setting. Browser fingerprints are the exception, and the core's log says so: outside REALITY those of Firefox and Safari are sent as Chrome's, and those of Chrome 155 and Edge as older ones of Chrome; with REALITY, `360` is. A server that has to look like Firefox over plain TLS should stay on mihomo.
@@ -255,26 +255,7 @@ git tag -a v0.1.0 -m v0.1.0 && git push origin v0.1.0
 
 ## Flint Ecosystem
 
-Flint is a small set of focused repositories. The apps and Android JNI bridge are standalone projects; the `mihomo` and `utls` forks are **temporary patchsets** maintained only while upstream catches up on specific features (current browser TLS fingerprints and Xray-core 26.12.31 interoperability), and their patches are dropped as upstream merges them.
-
-```mermaid
-flowchart LR
-  FD["<b>oviron/flint</b><br/>macOS · Windows · Linux"] --> MH
-  FA["<b>oviron/flint-android</b><br/>Android app"] --> LM["<b>oviron/libmihomo-android</b><br/>Android JNI .aar"]
-  LM --> MH["<b>oviron/mihomo</b><br/>temporary patchset"]
-  MH --> UT["<b>oviron/utls</b><br/>temporary patchset"]
-  MH -. "rebased onto" .-> UP["MetaCubeX/mihomo"]
-  FD -. "on choice" .-> CO["<b>oviron/concord</b><br/>fork of concord-net/concord"]
-```
-
-| Repository | Role | Lifecycle |
-| :--- | :--- | :--- |
-| **[oviron/flint](https://github.com/oviron/flint)** | Native desktop client (macOS AppKit, Windows WPF, Linux GTK 4) | Standalone app |
-| **[oviron/flint-android](https://github.com/oviron/flint-android)** | Android client (Flutter + Kotlin Material 3) | Standalone app |
-| **[oviron/libmihomo-android](https://github.com/oviron/libmihomo-android)** | Standalone Android JNI `.aar` library wrapping mihomo | Standalone library |
-| **[oviron/mihomo](https://github.com/oviron/mihomo)** | Patchset on `MetaCubeX/mihomo` | Temporary upstream bridge |
-| **[oviron/concord](https://github.com/oviron/concord)** | Fork of `concord-net/concord`, the second core; `bins/flint` is its program for this app | Fork |
-| **[oviron/utls](https://github.com/oviron/utls)** | Firefox 158, Chrome 155, P-256 key-share & zstd CVE fixes | Temporary upstream bridge |
+Part of [Flint](https://github.com/flint-proxy): apps for macOS, Windows, Linux, Android and routers on two cores, mihomo and Concord. The [organization page](https://github.com/flint-proxy#how-the-repositories-fit-together) shows every repository and what depends on what.
 
 ## Contributing & Security
 

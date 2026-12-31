@@ -201,14 +201,14 @@ jobs:
       # Two cores for five systems, and the notices of what Concord links.
       - name: Checksums and notes
         env:
-          CONCORD: https://github.com/oviron/concord
+          CONCORD: https://github.com/flint-proxy/concord
         run: |
           cd out
           test "$(find . -maxdepth 1 -name "Flint-$GITHUB_REF_NAME-*.gz" | wc -l)" -eq 10
           test "$(find . -type f | wc -l)" -eq 11
           sha256sum Flint-core-* > SHA256SUMS && cat SHA256SUMS
           {
-            echo "Cores for Flint, which downloads them itself: **Settings › System › Core**, or \`flintctl core\`. Flint takes them when they fit its version; the app itself is in the [latest release](https://github.com/oviron/flint/releases/latest)."
+            echo "Cores for Flint, which downloads them itself: **Settings › System › Core**, or \`flintctl core\`. Flint takes them when they fit its version; the app itself is in the [latest release](https://github.com/flint-proxy/flint/releases/latest)."
             echo
             version=$(sed -n "s/^.*  Flint-$GITHUB_REF_NAME-compat-\(.*\)-linux-x64\.gz$/\1/p" SHA256SUMS)
             echo "- mihomo \`$version\`"

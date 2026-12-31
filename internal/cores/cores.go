@@ -56,7 +56,7 @@ const (
 	// names, the settings and the released apps know it by.
 	Compat = "compat"
 	// Concord is a core of its own, written in Rust, that reads the same
-	// configs: bins/flint of oviron/concord, at the revision
+	// configs: bins/flint of flint-proxy/concord, at the revision
 	// lines/concord.json names.
 	Concord = "concord"
 )

@@ -800,7 +800,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc private func openLicense() {
-        if let url = URL(string: "https://github.com/oviron/flint/blob/main/LICENSE") {
+        if let url = URL(string: "https://github.com/flint-proxy/flint/blob/main/LICENSE") {
             NSWorkspace.shared.open(url)
         }
     }

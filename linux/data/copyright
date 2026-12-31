@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: Flint
-Upstream-Contact: https://github.com/oviron/flint/issues
-Source: https://github.com/oviron/flint
+Upstream-Contact: https://github.com/flint-proxy/flint/issues
+Source: https://github.com/flint-proxy/flint
 
 Files: *
 Copyright: 2026 Flint contributors

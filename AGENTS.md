@@ -2,7 +2,7 @@
 
 Desktop proxy client for macOS, Windows and Linux: a Go engine around the mihomo core
 with a native window per system on top. GPL-3.0. The Android app lives in
-`oviron/flint-android`; this repository shares no code with it yet.
+`flint-proxy/flint-android`; this repository shares no code with it yet.
 
 What exists now: import of servers, routing policies, the config compiler, a
 privileged helper that runs the core for the tunnel (a launchd daemon on macOS,
@@ -18,14 +18,14 @@ menu of Windows and Linux (`internal/tray`).
 
 ## Constraints
 
-- The core is `oviron/mihomo`, one branch (`compat`) of upstream mihomo with
+- The core is `flint-proxy/mihomo`, one branch (`compat`) of upstream mihomo with
   our fixes, pinned by the `replace` lines in `go.mod`, the same core the phone
   runs. Do not move it to upstream or add another line of cores without a
   decision. Its versions are `v<mihomo>-flint.<n>`. After a change of mihomo in
   `go.mod` run `scripts/cores.sh tidy`, or CI fails. `compat` stays the name of
   the line in file names and settings (`cores.Compat`), which released apps know.
 - The other line is `concord` (`cores.Concord`), downloaded when the person
-  chooses it: the program `bins/flint` of `oviron/concord`, in Rust, at the
+  chooses it: the program `bins/flint` of `flint-proxy/concord`, in Rust, at the
   revision `internal/cores/lines/concord.json` pins (`scripts/cores.sh concord
   REVISION`). It speaks the frames and the flags of `cmd/flint-core` itself,
   with no Go process around it, so the supervisor and the helper treat it as
@@ -200,7 +200,7 @@ scripts/cores.sh tidy   # after a change of mihomo in go.mod or of concord.json:
 A hand-built copy has no release and downloads no core. It runs the built-in
 one, or a Concord core beside it, `flint-core-concord`, which
 `scripts/cores.sh beside CHECKOUT [PROFILE]` builds from a checkout of
-`oviron/concord` and `make app` puts into the bundle; a release ignores such a
+`flint-proxy/concord` and `make app` puts into the bundle; a release ignores such a
 file. To hold Concord to the contract:
 
 ```sh

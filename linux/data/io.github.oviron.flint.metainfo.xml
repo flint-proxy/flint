@@ -30,9 +30,9 @@
     </ul>
   </description>
   <launchable type="desktop-id">io.github.oviron.flint.desktop</launchable>
-  <url type="homepage">https://github.com/oviron/flint</url>
-  <url type="bugtracker">https://github.com/oviron/flint/issues</url>
-  <url type="vcs-browser">https://github.com/oviron/flint</url>
+  <url type="homepage">https://github.com/flint-proxy/flint</url>
+  <url type="bugtracker">https://github.com/flint-proxy/flint/issues</url>
+  <url type="vcs-browser">https://github.com/flint-proxy/flint</url>
   <categories>
     <category>Network</category>
   </categories>

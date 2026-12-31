@@ -255,7 +255,7 @@ func rootOnlyDepth(path string, depth int) bool {
 func unit(dir string, uid int) string {
 	return fmt.Sprintf(`[Unit]
 Description=Flint helper: runs the core for the tunnel
-Documentation=https://github.com/oviron/flint
+Documentation=https://github.com/flint-proxy/flint
 
 [Service]
 ExecStart=%s -uid %d -core %s
