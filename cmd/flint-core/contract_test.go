@@ -208,7 +208,15 @@ func TestTrafficStatsAndClose(t *testing.T) {
 		if _, err := io.ReadFull(resp.Body, make([]byte, 4096)); err != nil {
 			t.Fatal(err)
 		}
+		// A core may count what it passed on only after the other side has it.
+		counted := func(s *helper.Stats) bool {
+			return s.UpTotal > 0 && s.DownTotal >= 4096 && len(s.Connections) == 1 && s.Connections[0].Download >= 4096
+		}
 		stats := core.ask(helper.FrameStats, nil).Stats
+		for end := time.Now().Add(5 * time.Second); stats != nil && !counted(stats) && time.Now().Before(end); {
+			time.Sleep(10 * time.Millisecond)
+			stats = core.ask(helper.FrameStats, nil).Stats
+		}
 		if stats == nil || stats.Open != 1 || len(stats.Connections) != 1 || stats.DownTotal < 4096 || stats.UpTotal == 0 {
 			t.Fatalf("%+v", stats)
 		}
