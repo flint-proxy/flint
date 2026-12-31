@@ -203,7 +203,7 @@ gh attestation verify Flint-<version>-macos-arm64.dmg -R oviron/flint
 
 ## Ядро
 
-В Flint встроено ядро [mihomo](https://github.com/MetaCubeX/mihomo) с отпечатками свежих браузеров (Chrome 155, Firefox 158) и исправлениями для серверов Xray-core: [oviron/mihomo](https://github.com/oviron/mihomo/blob/compat/README.ru.md) `v1.19.36-flint.1`. Первая часть версии — версия mihomo у авторов, вторая — номер нашей сборки на ней.
+В Flint встроено ядро [mihomo](https://github.com/MetaCubeX/mihomo) с отпечатками свежих браузеров (Chrome 155, Firefox 158) и исправлениями для серверов Xray-core: [oviron/mihomo](https://github.com/oviron/mihomo/blob/compat/README.ru.md) `v1.19.36-flint.3`. Первая часть версии — версия mihomo у авторов, вторая — номер нашей сборки на ней.
 
 Вместо него может работать [Concord](https://github.com/oviron/concord) — ядро на Rust, которое читает те же конфигурации. В приложение оно не входит: Flint скачивает его, когда вы его выберете. По умолчанию работает mihomo.
 

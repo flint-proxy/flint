@@ -203,7 +203,7 @@ gh attestation verify Flint-<version>-macos-arm64.dmg -R oviron/flint
 
 ## Core
 
-Flint carries [mihomo](https://github.com/MetaCubeX/mihomo) with current browser TLS fingerprints (Chrome 155, Firefox 158) and fixes for Xray-core servers: [oviron/mihomo](https://github.com/oviron/mihomo) `v1.19.36-flint.1`. The first part of its version is the one of upstream mihomo, the second the number of our build on it.
+Flint carries [mihomo](https://github.com/MetaCubeX/mihomo) with current browser TLS fingerprints (Chrome 155, Firefox 158) and fixes for Xray-core servers: [oviron/mihomo](https://github.com/oviron/mihomo) `v1.19.36-flint.3`. The first part of its version is the one of upstream mihomo, the second the number of our build on it.
 
 In its place Flint can run [Concord](https://github.com/oviron/concord), a core written in Rust that reads the same configs. It is not part of the app: Flint downloads it when you choose it. mihomo stays the default.
 
