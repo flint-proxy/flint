@@ -16,9 +16,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/oviron/flint/internal/ingest"
-	"github.com/oviron/flint/internal/say"
-	"github.com/oviron/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/ingest"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/store"
 )
 
 // Subscription is a subscription as a front end shows it. The address is a

@@ -6,8 +6,8 @@ import (
 
 	"github.com/metacubex/mihomo/adapter"
 
-	"github.com/oviron/flint/internal/compile"
-	"github.com/oviron/flint/internal/ingest"
+	"github.com/flint-proxy/flint/internal/compile"
+	"github.com/flint-proxy/flint/internal/ingest"
 )
 
 // Every kind of server the importer writes has to be one the core takes: a

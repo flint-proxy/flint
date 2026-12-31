@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oviron/flint/internal/ingest"
-	"github.com/oviron/flint/internal/telemetry/crash"
+	"github.com/flint-proxy/flint/internal/ingest"
+	"github.com/flint-proxy/flint/internal/telemetry/crash"
 )
 
 // The test binary doubles as the core: with FAKE_CORE set it speaks the core's

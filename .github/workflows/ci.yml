@@ -104,14 +104,14 @@ jobs:
               GOOS=$os GOARCH=$arch "$bin" -tags no_easytier,no_zerotier ./...
             done
           done
-      # The core as a release of its own: release.json follows go.mod, and the
+      # The core as a release of its own: release.json follows go.mod and concord.json, and the
       # core builds and says what it is.
       - name: The core release
         run: |
           scripts/cores.sh tidy
           if [ -n "$(git status --porcelain internal/cores/lines)" ]; then
             git diff internal/cores/lines
-            echo "::error::release.json does not follow go.mod: run scripts/cores.sh tidy and commit"
+            echo "::error::release.json does not follow go.mod and concord.json: run scripts/cores.sh tidy and commit"
             exit 1
           fi
           scripts/cores.sh build linux amd64 cores ''

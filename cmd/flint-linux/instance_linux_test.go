@@ -12,7 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/oviron/flint/internal/agent"
+	"github.com/flint-proxy/flint/internal/agent"
 )
 
 // The first start holds the socket, closed to others from the start; a second

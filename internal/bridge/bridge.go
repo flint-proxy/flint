@@ -8,11 +8,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/policy"
-	"github.com/oviron/flint/internal/say"
-	"github.com/oviron/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/policy"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/store"
 )
 
 // Request is one call from a window.

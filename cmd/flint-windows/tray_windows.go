@@ -6,9 +6,9 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/oviron/flint/internal/agent"
-	"github.com/oviron/flint/internal/say"
-	traymenu "github.com/oviron/flint/internal/tray"
+	"github.com/flint-proxy/flint/internal/agent"
+	"github.com/flint-proxy/flint/internal/say"
+	traymenu "github.com/flint-proxy/flint/internal/tray"
 )
 
 // tray is the icon in the notification area and its menu, as the macOS menu

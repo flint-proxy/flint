@@ -28,12 +28,12 @@ import (
 
 	"github.com/metacubex/mihomo/log"
 
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/core"
-	"github.com/oviron/flint/internal/cores"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/say"
-	"github.com/oviron/flint/internal/telemetry/crash"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/core"
+	"github.com/flint-proxy/flint/internal/cores"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/telemetry/crash"
 )
 
 func main() {

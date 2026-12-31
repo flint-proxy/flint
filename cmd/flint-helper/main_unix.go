@@ -17,8 +17,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/telemetry/crash"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/telemetry/crash"
 )
 
 func main() {

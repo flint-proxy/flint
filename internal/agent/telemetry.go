@@ -7,13 +7,13 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/oviron/flint/internal/bridge"
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/say"
-	"github.com/oviron/flint/internal/store"
-	"github.com/oviron/flint/internal/telemetry"
-	"github.com/oviron/flint/internal/telemetry/crash"
+	"github.com/flint-proxy/flint/internal/bridge"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/telemetry"
+	"github.com/flint-proxy/flint/internal/telemetry/crash"
 )
 
 // StartTelemetry sets up crash reports and statistics for a host: the app in

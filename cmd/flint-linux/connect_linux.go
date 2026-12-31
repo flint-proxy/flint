@@ -4,9 +4,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/oviron/flint/internal/bridge"
-	"github.com/oviron/flint/internal/model"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/bridge"
+	"github.com/flint-proxy/flint/internal/model"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // tries is how the host turns the connection on by itself: once its mode can

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/say"
 	"gopkg.in/yaml.v3"
 )
 

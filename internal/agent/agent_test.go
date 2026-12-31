@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/bridge"
-	"github.com/oviron/flint/internal/model"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/bridge"
+	"github.com/flint-proxy/flint/internal/model"
 )
 
 func TestWindow(t *testing.T) {

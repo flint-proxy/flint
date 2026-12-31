@@ -125,7 +125,7 @@ build() {
 	out=$(cd "$out" && pwd)
 	cd "$root"
 	local ldflags
-	ldflags="-s -w -X github.com/oviron/flint/internal/build.Version=core-$(current) -X github.com/oviron/flint/internal/build.Channel=$channel"
+	ldflags="-s -w -X github.com/flint-proxy/flint/internal/build.Version=core-$(current) -X github.com/flint-proxy/flint/internal/build.Channel=$channel"
 	# On Linux and Windows it is built without cgo, as the built-in one is;
 	# on macOS the toolchain's default, as make builds it.
 	local cgo=0

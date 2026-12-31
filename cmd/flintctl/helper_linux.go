@@ -13,9 +13,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/compile"
-	"github.com/oviron/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/compile"
+	"github.com/flint-proxy/flint/internal/helper"
 )
 
 // packageDir is where the packages put the programs. Root runs them there,

@@ -5,7 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/say"
 	"sort"
 	"strconv"
 	"strings"

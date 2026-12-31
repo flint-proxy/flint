@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/ingest"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/ingest"
 )
 
 func open(t *testing.T) *Store {

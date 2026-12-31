@@ -57,7 +57,7 @@ mkdir -p "$out"
 
 if [ "$go" = 1 ]; then
 	export GOOS=linux GOARCH="$arch" CGO_ENABLED=0
-	ldflags="-s -w -X github.com/oviron/flint/internal/build.Version=$version -X github.com/oviron/flint/internal/build.Channel=$channel"
+	ldflags="-s -w -X github.com/flint-proxy/flint/internal/build.Version=$version -X github.com/flint-proxy/flint/internal/build.Channel=$channel"
 	go build -trimpath -ldflags "$ldflags" -o "$out/flint" ./cmd/flint-linux
 	# The same tags as CORE_TAGS in the Makefile.
 	go build -tags no_easytier,no_zerotier -trimpath -ldflags "$ldflags" -o "$out/flint-core" ./cmd/flint-core

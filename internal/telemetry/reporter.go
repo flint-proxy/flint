@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // Source is a file another process's Go runtime writes its fatal errors to,

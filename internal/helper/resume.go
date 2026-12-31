@@ -4,7 +4,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/oviron/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/build"
 )
 
 // ResumeFile is where a helper of Linux that is stopped while the tunnel runs

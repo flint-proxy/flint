@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oviron/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/helper"
 )
 
 // isolated gives the engine its own store and no helper to reach.

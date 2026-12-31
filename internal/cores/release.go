@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // tagPrefix starts the tag of a core release: core-1.4 is serial 4 of API 1.
@@ -20,7 +20,7 @@ const tagPrefix = "core-"
 // an app built after it, or the other way round.
 //
 // Serial grows with every change of the cores, across APIs too;
-// scripts/cores.sh tidy raises it when a line's mihomo changes.
+// scripts/cores.sh tidy raises it when the version of a line's core changes.
 type ID struct {
 	API    int `json:"api"`
 	Serial int `json:"serial"`

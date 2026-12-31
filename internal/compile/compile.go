@@ -9,9 +9,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/oviron/flint/internal/ingest"
-	"github.com/oviron/flint/internal/policy"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/ingest"
+	"github.com/flint-proxy/flint/internal/policy"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // Input is everything one running config is made of.

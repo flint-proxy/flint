@@ -3,7 +3,7 @@ package cores
 import (
 	"runtime/debug"
 
-	"github.com/oviron/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/build"
 )
 
 // Info is what a core says of itself with -version.

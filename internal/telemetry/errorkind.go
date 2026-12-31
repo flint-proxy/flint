@@ -1,6 +1,6 @@
 package telemetry
 
-import "github.com/oviron/flint/internal/say"
+import "github.com/flint-proxy/flint/internal/say"
 
 // errorKinds sort the engine's errors on turning on into fixed labels, in
 // order: the first that matches. A message is matched in any language the

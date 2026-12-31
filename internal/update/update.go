@@ -2,11 +2,11 @@
 // file this copy installs from, makes sure the project signed it, and hands
 // it to the system to install.
 //
-// A release carries SHA256SUMS and SHA256SUMS.sig, an Ed25519 signature of
-// the sums that release.yml makes with the project's key (core-release.yml
-// signs the cores). The app trusts a file only when the signature checks
-// against the key built into it and the file's hash is the one the sums
-// name: HTTPS and GitHub alone would let anyone who can change a release's
+// A release carries SHA256SUMS and two signatures of it that release.yml
+// makes with the project's keys (core-release.yml signs the cores):
+// SHA256SUMS.sig is Ed25519, SHA256SUMS.mldsa65.sig ML-DSA-65. The app trusts
+// a file only when they check against the keys built into it and the file's
+// hash is the one the sums name: HTTPS and GitHub alone would let anyone who can change a release's
 // files hand out another program.
 package update
 
@@ -30,7 +30,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // Repo is where the releases are.

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/oviron/flint/internal/cores"
+	"github.com/flint-proxy/flint/internal/cores"
 )
 
 // CoreID says which core a supervisor runs, or starts next when none runs.

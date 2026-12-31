@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // The proxy modes need no privileges: the core runs as the user either way,

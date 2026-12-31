@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/cores"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/cores"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/store"
 )
 
 // chosenCoreFlags are the flags of helper install that hand it the core the

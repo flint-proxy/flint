@@ -10,7 +10,7 @@ import (
 	"runtime/debug"
 	"sync"
 
-	"github.com/oviron/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/build"
 )
 
 // maxFile is how large a crash file may grow before the program that writes

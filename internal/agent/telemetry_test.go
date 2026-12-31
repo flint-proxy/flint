@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oviron/flint/internal/bridge"
-	"github.com/oviron/flint/internal/model"
-	"github.com/oviron/flint/internal/telemetry"
+	"github.com/flint-proxy/flint/internal/bridge"
+	"github.com/flint-proxy/flint/internal/model"
+	"github.com/flint-proxy/flint/internal/telemetry"
 )
 
 // The window's actions about crash reports reach the reporter, and their

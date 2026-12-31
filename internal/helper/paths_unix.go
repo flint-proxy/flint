@@ -8,8 +8,8 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // SocketPath is where the supervisor listens. The socket file belongs to the

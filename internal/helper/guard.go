@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/oviron/flint/internal/compile"
+	"github.com/flint-proxy/flint/internal/compile"
 )
 
 // Guard is the firewall side of the tunnel: rules that outlive the core.

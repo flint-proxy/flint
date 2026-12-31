@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oviron/flint/internal/policy"
-	"github.com/oviron/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/policy"
+	"github.com/flint-proxy/flint/internal/store"
 )
 
 func open(t *testing.T) *store.Store {
