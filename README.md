@@ -203,7 +203,7 @@ gh attestation verify Flint-<version>-macos-arm64.dmg -R oviron/flint
 
 ## Core
 
-Flint runs one core, [mihomo](https://github.com/MetaCubeX/mihomo) with current browser TLS fingerprints (Chrome 155, Firefox 158) and fixes for Xray-core servers: [oviron/mihomo](https://github.com/oviron/mihomo) `v1.19.36-flint.2`. The first part of its version is the one of upstream mihomo, the second the number of our build on it.
+Flint runs one core, [mihomo](https://github.com/MetaCubeX/mihomo) with current browser TLS fingerprints (Chrome 155, Firefox 158) and fixes for Xray-core servers: [oviron/mihomo](https://github.com/oviron/mihomo) `v1.19.36-flint.3`. The first part of its version is the one of upstream mihomo, the second the number of our build on it.
 
 - **Updating:** once a day, while checking for updates is on, Flint looks for a newer build and offers it in **Settings › System › Core**; `flintctl core update` does it by hand. An update runs in place of the built-in core until **Use Built-In** (`flintctl core remove`) or an app update that carries a newer one. It takes effect at the next connection; Flint does not drop a running connection, and with it the leak guard, to switch. In TUN the helper has to be installed again with the new core, which Flint asks for before the tunnel starts; until then the tunnel runs the core the helper has.
 - **Where the cores come from:** releases tagged `core-<API>.<serial>` of this repository, built by its workflow (`scripts/cores.sh`) with a signed `SHA256SUMS`. The API number says which versions of Flint and cores understand each other: Flint takes a core only of its own API and never one older than it was built with. A build made by hand has only the built-in core.
