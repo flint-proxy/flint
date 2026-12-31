@@ -1311,6 +1311,14 @@ func TestAHelperStartedAnewKeepsSharedDevicesClosed(t *testing.T) {
 	g.engageErr = errors.New("busy")
 	g.mu.Unlock()
 	s.Reassert()
+	// Nor is the new one forgotten when the next search fails.
+	f.mu.Lock()
+	f.targets, f.err = nil, errors.New("nmcli did not answer")
+	f.mu.Unlock()
+	s.Reassert()
+	f.mu.Lock()
+	f.err = nil
+	f.mu.Unlock()
 	if held, ok := s.loadShareHeld(); !ok || len(held) != 2 {
 		t.Fatalf("the file holds %v", held)
 	}

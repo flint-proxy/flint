@@ -111,9 +111,9 @@ type Supervisor struct {
 	// engaged counts the engages for what runs: a search begun before the
 	// last one says nothing about it.
 	engaged int
-	// inherited: the rules in place are of a helper that died, and could not
-	// be loaded anew yet.
-	inherited bool
+	// stale: the rules in place are not those last asked for, as the firewall
+	// refused them, or are of a helper that died. They are loaded again soon.
+	stale bool
 	// shareTried is when the guard was last asked to share.
 	shareTried time.Time
 	// lang is the language of the last apply, given to a core when it starts.
@@ -200,7 +200,7 @@ func (s *Supervisor) Init() {
 				// holds no less than the rules did.
 				if err := s.Guard.Engage(s.blockedOptions()); err != nil {
 					log.Printf("guard: %v", err)
-					s.inherited = true
+					s.stale = true
 				}
 			}
 		} else {
@@ -532,7 +532,7 @@ func (s *Supervisor) engage(req Request) {
 	s.lastTargets, s.shareTried = targets, time.Now()
 	s.engaged++
 	if failed == nil {
-		s.inherited = false
+		s.stale = false
 		if req.Share {
 			s.keepShareHeld(targets)
 		} else {
@@ -540,6 +540,7 @@ func (s *Supervisor) engage(req Request) {
 		}
 	} else {
 		// The rules of before may still be in place.
+		s.stale = true
 		s.lastTargets = mergeTargets(targets, before)
 	}
 	s.status.ShareTargets, s.status.shareErr = nil, nil
@@ -690,10 +691,13 @@ func (s *Supervisor) release() {
 	if s.Guard == nil {
 		return
 	}
-	if err := s.Guard.Release(); err != nil {
+	err := s.Guard.Release()
+	s.lastTargets, s.stale = nil, false
+	if err != nil {
+		// The rules may still be there, and the file says what they hold.
 		log.Printf("guard: %v", err)
+		return
 	}
-	s.lastTargets, s.inherited = nil, false
 	s.dropShareHeld()
 }
 
@@ -1144,7 +1148,7 @@ func (s *Supervisor) Reassert() {
 		return
 	}
 	targets := s.knownTargets(found, detectErr)
-	missing := s.status.Guard == "" || (hasPresent && !present.Present()) || s.inherited
+	missing := s.status.Guard == "" || (hasPresent && !present.Present()) || s.stale
 	again := s.status.shareErr != nil && time.Since(s.shareTried) >= shareRetry
 	if !missing && !again && sameTargets(targets, s.lastTargets) {
 		if s.status.shareErr == nil {
@@ -1162,10 +1166,11 @@ func (s *Supervisor) Reassert() {
 	if err := s.Guard.Engage(GuardOptions{TUN: tun, CoreGID: s.CoreGID, Full: full, Share: true, Targets: targets}); err != nil {
 		log.Printf("guard: the rules for the shared interfaces could not be loaded: %v", err)
 		s.status.guardErr, s.status.shareErr = err, err
+		s.lastTargets, s.stale = mergeTargets(targets, s.lastTargets), true
 		return
 	}
 	log.Printf("share: the guard is engaged for %d shared interfaces", len(targets))
-	s.lastTargets, s.inherited = targets, false
+	s.lastTargets, s.stale = targets, false
 	s.keepShareHeld(targets)
 	s.status.ShareTargets = shareLabels(targets)
 	if s.status.Guard == "" {
