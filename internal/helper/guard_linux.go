@@ -290,7 +290,7 @@ func (g *nftGuard) Present() bool {
 	g.mu.Unlock()
 	out, err := nft("", append([]string{"list", "table"}, strings.Fields(nftTable)...)...)
 	return err == nil && strings.Contains(out, "hook output") && strings.Contains(out, "reject") &&
-		(!sharing || strings.Contains(out, "hook forward"))
+		(!sharing || strings.Contains(out, "hook forward") && strings.Contains(out, shareGuardLabel))
 }
 
 func (g *nftGuard) Holding() bool {

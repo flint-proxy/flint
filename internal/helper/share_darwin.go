@@ -38,7 +38,10 @@ func detectShared() ([]ShareTarget, error) {
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 || !strings.HasPrefix(iface.Name, "bridge") {
 			continue
 		}
-		addrs, _ := iface.Addrs()
+		addrs, err := iface.Addrs()
+		if err != nil {
+			return nil, fmt.Errorf("the addresses of %s: %w", iface.Name, err)
+		}
 		prefix, ok := firstIPv4(addrs, true)
 		if !ok {
 			continue

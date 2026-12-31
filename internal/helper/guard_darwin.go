@@ -84,21 +84,23 @@ func (g *pfGuard) Engage(opts GuardOptions) error {
 	if err := ensurePFEnabled(); err != nil {
 		return err
 	}
+	unended := g.dropOldStates(opts.Targets)
 	if refused != nil {
 		g.mu.Lock()
 		g.problem = refused
 		g.mu.Unlock()
 		return nil
 	}
-	g.dropOldStates(opts.Targets)
 	if opts.TUN == "" {
 		g.mu.Lock()
-		g.problem = nil
+		g.problem = unended
 		g.mu.Unlock()
 		return nil
 	}
-	var problem error
-	if err := ensureForwarding(); err != nil {
+	problem := unended
+	if problem != nil {
+		// Told below; the devices stay blocked.
+	} else if err := ensureForwarding(); err != nil {
 		problem = say.Errorf("IPv4 forwarding could not be turned on: %w", err)
 	} else if nat, err := pfctl("", "-sn"); err != nil || !strings.Contains(nat, `nat-anchor "com.apple/*"`) {
 		problem = say.New(`the firewall of this Mac does not apply "com.apple/*" translation rules, so the tunnel cannot be shared`)
@@ -118,23 +120,23 @@ func (g *pfGuard) Engage(opts GuardOptions) error {
 
 // dropOldStates ends the connections devices opened before their network was
 // guarded: pf asks a state before the rules, and theirs would go on past the
-// tunnel.
-func (g *pfGuard) dropOldStates(targets []ShareTarget) {
+// tunnel. A network is done once it worked.
+func (g *pfGuard) dropOldStates(targets []ShareTarget) error {
 	g.mu.Lock()
-	had := g.targets
-	g.targets = map[string]bool{}
+	defer g.mu.Unlock()
+	done := map[string]bool{}
+	var failed error
 	for _, t := range targets {
-		g.targets[shareLabel(t)] = true
-	}
-	g.mu.Unlock()
-	for _, t := range targets {
-		if had[shareLabel(t)] {
-			continue
+		if !g.targets[shareLabel(t)] {
+			if out, err := pfctl("", "-k", t.Prefix.Masked().String()); err != nil {
+				failed = fmt.Errorf("the old connections of %s were not ended: %v: %s", t.Interface, err, strings.TrimSpace(out))
+				continue
+			}
 		}
-		if out, err := pfctl("", "-k", t.Prefix.Masked().String()); err != nil {
-			log.Printf("share: old connections were not ended: %v: %s", err, strings.TrimSpace(out))
-		}
+		done[shareLabel(t)] = true
 	}
+	g.targets = done
+	return failed
 }
 
 // ensurePFEnabled enables pf if not already enabled by Flint and stores its

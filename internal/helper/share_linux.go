@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -62,20 +63,26 @@ func detectShared() ([]ShareTarget, error) {
 		return nil, err
 	}
 	var candidates []ShareTarget
+	var unread []error
 	for _, iface := range interfaces {
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 || !sharable(iface.Name) {
 			continue
 		}
-		addrs, _ := iface.Addrs()
+		addrs, err := iface.Addrs()
+		if err != nil {
+			unread = append(unread, fmt.Errorf("the addresses of %s: %w", iface.Name, err))
+			continue
+		}
 		if prefix, ok := firstIPv4(addrs, false); ok {
 			candidates = append(candidates, ShareTarget{Interface: iface.Name, Prefix: prefix, Index: iface.Index})
 		}
 	}
 	if len(candidates) == 0 {
 		// Nothing to ask the tools about.
-		return nil, nil
+		return nil, errors.Join(unread...)
 	}
-	return finder.find(candidates)
+	found, err := finder.find(candidates)
+	return found, errors.Join(append(unread, err)...)
 }
 
 // shareFinder asks iw and nmcli which candidates are shared. A test whose
@@ -481,21 +488,17 @@ func parseShareRules(listing string) (have []string, poisoned map[string]bool) {
 	return have, poisoned
 }
 
-// otherSelectors are the keys of `ip -j rule show` a rule for a shared
-// device never has: a rule with any of them is someone else's.
-var otherSelectors = []string{
-	"not", "fwmark", "fwmask", "sport", "dport", "ipproto", "oif", "dst", "dstlen", "srclen",
-	"tos", "dsfield", "uidrange", "l3mdev", "goto", "nop", "action", "realms", "tun_id",
-	"suppress_prefixlen", "suppress_ifgroup", "flowlabel", "flowlabel_mask",
-	"flow_from", "flow_to",
-}
+// shareRuleKeys are all the keys `ip -j rule show` gives a rule for a shared
+// device: a rule with any other, whatever a later ip calls it, is someone
+// else's.
+var shareRuleKeys = []string{"priority", "src", "iif", "iif_detached", "table", "protocol"}
 
 // shareRuleIif is the interface of a rule in the shape setShareRules makes,
 // "iif <interface> lookup 49251" and nothing else; ok is false for any other
 // shape. The table is read as a number (ip -N).
 func shareRuleIif(rule map[string]json.RawMessage) (iif string, ok bool) {
-	for _, key := range otherSelectors {
-		if _, has := rule[key]; has {
+	for key := range rule {
+		if !slices.Contains(shareRuleKeys, key) {
 			return "", false
 		}
 	}

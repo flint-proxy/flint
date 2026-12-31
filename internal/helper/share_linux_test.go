@@ -219,6 +219,7 @@ func TestTheRulesOfTheSharedDevices(t *testing.T) {
 	// (including flow_from/flow_to) poisons deletion for that iif.
 	mixed := `[{"priority":9250,"src":"all","iif":"wlp2s0","table":"49251"},
 {"priority":9250,"src":"all","iif":"wlp2s0","fwmark":"0x1","table":"49251"},
+{"priority":9250,"src":"all","iif":"wlp7s0","dport_start":1,"dport_end":9,"table":"49251"},
 {"priority":9250,"src":"all","iif":"enp3s0","flow_from":"10.0.0.0/24","table":"49251"}]`
 	haveMixed, poisoned := parseShareRules(mixed)
 	if !reflect.DeepEqual(haveMixed, []string{"wlp2s0"}) || !poisoned["wlp2s0"] || !poisoned["enp3s0"] {

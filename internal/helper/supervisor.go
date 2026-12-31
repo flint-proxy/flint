@@ -108,6 +108,9 @@ type Supervisor struct {
 	last Request
 	// lastTargets are the shared interfaces the guard was last engaged with.
 	lastTargets []ShareTarget
+	// engaged counts the engages for what runs: a search begun before the
+	// last one says nothing about it.
+	engaged int
 	// shareTried is when the guard was last asked to share.
 	shareTried time.Time
 	// lang is the language of the last apply, given to a core when it starts.
@@ -513,6 +516,7 @@ func (s *Supervisor) engage(req Request) {
 	opts := GuardOptions{TUN: tun, CoreGID: s.CoreGID, Full: req.Protect, Share: req.Share, Targets: targets}
 	failed := s.engageGuard(req, opts)
 	s.lastTargets, s.shareTried = targets, time.Now()
+	s.engaged++
 	s.keepShareHeld(req.Share)
 	s.status.ShareTargets, s.status.shareErr = nil, nil
 	if req.Share {
@@ -1097,7 +1101,7 @@ func (s *Supervisor) Reassert() {
 		return
 	}
 	// Looking may take a moment; requests are not held up by it.
-	orders, detect := s.orders, s.DetectShared
+	orders, engaged, detect := s.orders, s.engaged, s.DetectShared
 	s.mu.Unlock()
 	var found []ShareTarget
 	var detectErr error
@@ -1106,8 +1110,8 @@ func (s *Supervisor) Reassert() {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// An order given meanwhile decides instead.
-	if s.orders != orders || s.stopping || !s.last.Share || s.status.Mode != ModeTUN {
+	// An order given meanwhile, or a core brought back, decides instead.
+	if s.orders != orders || s.engaged != engaged || s.stopping || !s.last.Share || s.status.Mode != ModeTUN {
 		return
 	}
 	targets := s.knownTargets(found, detectErr)

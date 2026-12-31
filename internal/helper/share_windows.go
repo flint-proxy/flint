@@ -28,7 +28,7 @@ var hotspotPrefix = netip.MustParsePrefix("192.168.137.0/24")
 var virtualNames = []string{"loopback", "wintun", "vethernet", "hyper-v", "wsl", "docker", "vmware", "virtualbox", "tailscale", "wireguard"}
 
 // classifyAdapter says whether an adapter, by its description, its name and
-// one of its IPv4 networks, is one Windows shares its connection on: the
+// one of its IPv4 addresses, is one Windows shares its connection on: the
 // adapter of Mobile Hotspot, or one in the network sharing gives out.
 func classifyAdapter(desc, name string, prefix netip.Prefix) bool {
 	text := strings.ToLower(desc + " " + name)
@@ -46,7 +46,9 @@ func classifyAdapter(desc, name string, prefix netip.Prefix) bool {
 	if strings.Contains(text, "microsoft wi-fi direct virtual adapter") {
 		return true
 	}
-	return prefix.IsValid() && prefix.Addr().Is4() && prefix.Masked() == hotspotPrefix
+	// The host that shares has the first address; one connected to the hotspot
+	// of another computer has some other, and its way out is no target.
+	return prefix.IsValid() && prefix.Masked() == hotspotPrefix && prefix.Addr() == hotspotPrefix.Addr().Next()
 }
 
 // adapter is what detection and sharing need to know of a network adapter.
@@ -57,7 +59,7 @@ type adapter struct {
 	luid  uint64
 	index int
 	up    bool
-	v4    []netip.Prefix // masked
+	v4    []netip.Prefix // the address and the length of its network
 }
 
 // adapters lists the adapters with IPv4. One call to the system, no process
@@ -98,7 +100,7 @@ func adapters() ([]adapter, error) {
 			if !ok || !addr.Unmap().Is4() || u.OnLinkPrefixLength > 32 {
 				continue
 			}
-			item.v4 = append(item.v4, netip.PrefixFrom(addr.Unmap(), int(u.OnLinkPrefixLength)).Masked())
+			item.v4 = append(item.v4, netip.PrefixFrom(addr.Unmap(), int(u.OnLinkPrefixLength)))
 		}
 		out = append(out, item)
 	}
@@ -120,7 +122,7 @@ func detectShared() ([]ShareTarget, error) {
 		}
 		for _, p := range a.v4 {
 			if classifyAdapter(a.desc, a.name, p) {
-				out = append(out, ShareTarget{Interface: a.name, Prefix: p, LUID: a.luid, Index: a.index})
+				out = append(out, ShareTarget{Interface: a.name, Prefix: p.Masked(), LUID: a.luid, Index: a.index})
 				break
 			}
 		}

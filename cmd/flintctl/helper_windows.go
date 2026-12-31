@@ -69,6 +69,11 @@ func cmdHelper(args []string) error {
 		}
 	}
 	if args[0] == "uninstall" {
+		// A helper that had crashed put nothing back when it was stopped; what
+		// it wrote down goes with the files below.
+		if err := helper.NewWindowsGuard("").Release(); err != nil {
+			fmt.Fprintln(os.Stderr, "sharing the tunnel was not undone in full:", err)
+		}
 		// Also when the service is already gone: a file that was held the
 		// last time is removed now.
 		for _, path := range []string{helperDir(), helper.BaseDir()} {

@@ -12,7 +12,7 @@ import (
 )
 
 func TestOnlyTheAdaptersWindowsSharesOnAreTargets(t *testing.T) {
-	hotspot := netip.MustParsePrefix("192.168.137.0/24")
+	hotspot := netip.MustParsePrefix("192.168.137.1/24")
 	other := netip.MustParsePrefix("192.168.2.0/24")
 	for _, c := range []struct {
 		desc, name string
@@ -35,6 +35,8 @@ func TestOnlyTheAdaptersWindowsSharesOnAreTargets(t *testing.T) {
 		{"Docker NAT", "DockerNAT", hotspot, false},
 		// "adapter" holds no word "tap".
 		{"Generic USB Ethernet Adapter", "Ethernet 4", hotspot, true},
+		// This computer is on the hotspot of another.
+		{"Intel(R) Wi-Fi 6 AX201 160MHz", "Wi-Fi", netip.MustParsePrefix("192.168.137.24/24"), false},
 	} {
 		if got := classifyAdapter(c.desc, c.name, c.prefix); got != c.want {
 			t.Errorf("classifyAdapter(%q, %q, %s) = %v, want %v", c.desc, c.name, c.prefix, got, c.want)
@@ -212,24 +214,14 @@ func TestUnreadableConnectionsKeepSavedStateAndBlockShare(t *testing.T) {
 	}
 	conns := []icsState{{guid: "{VISIBLE}", enabled: true, typ: icsPrivate}}
 
-	// When enumeration is complete, unseen entries are dropped.
-	if got := unrestoredSharing(conns, was, false, nil); got != nil {
-		t.Fatalf("complete enumeration kept %+v, want nil", got)
-	}
-	// Known unreadable GUID preserves only that GUID's saved state.
-	got := unrestoredSharing(conns, was, false, map[string]error{"{unreadable}": errors.New("boom")})
-	want := map[string]icsWas{"{UNREADABLE}": {Enabled: true, Type: icsPrivate}}
+	// What was not seen, unreadable or unplugged, is put back another time.
+	got := unrestoredSharing(conns, was)
+	want := map[string]icsWas{"{UNREADABLE}": {Enabled: true, Type: icsPrivate}, "{GONE}": {}}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("unreadable GUID kept %+v, want %+v", got, want)
+		t.Fatalf("kept %+v, want %+v", got, want)
 	}
-	// Incomplete enumeration (unknown GUID failed) preserves every unseen entry.
-	got = unrestoredSharing(conns, was, true, nil)
-	wantAll := map[string]icsWas{
-		"{UNREADABLE}": {Enabled: true, Type: icsPrivate},
-		"{GONE}":       {},
-	}
-	if !reflect.DeepEqual(got, wantAll) {
-		t.Fatalf("incomplete enumeration kept %+v, want %+v", got, wantAll)
+	if got := unrestoredSharing(conns, map[string]icsWas{"{visible}": {}}); got != nil {
+		t.Fatalf("kept %+v, want nil", got)
 	}
 
 	var m icsManager
@@ -238,7 +230,7 @@ func TestUnreadableConnectionsKeepSavedStateAndBlockShare(t *testing.T) {
 		t.Fatal("expected unreadableError for known GUID")
 	}
 	m.recordUnreadable("", errors.New("NetConnectionProps failed"))
-	if !m.incomplete || m.unreadableError() == nil {
+	if m.unreadableError() == nil {
 		t.Fatal("expected incomplete flag and unreadableError for unknown GUID")
 	}
 }

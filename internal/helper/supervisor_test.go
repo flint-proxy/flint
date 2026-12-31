@@ -1342,3 +1342,27 @@ func TestSharingIsUndoneBeforeTheDeviceChanges(t *testing.T) {
 		t.Fatalf("got %+v", v.opts)
 	}
 }
+
+// A search begun before the core was brought back does not undo what the
+// guard was engaged with then.
+func TestAnOldSearchDoesNotUndoARecovery(t *testing.T) {
+	s, g, f := sharing(t)
+	f.set()
+	if err := s.do(shared("first", 1)); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	f.during = func() {
+		f.mu.Lock()
+		f.during, f.targets = nil, []ShareTarget{shareTarget("bridge104", "192.168.2.0/24")}
+		f.mu.Unlock()
+		s.mu.Lock()
+		s.engage(s.last)
+		s.mu.Unlock()
+	}
+	f.mu.Unlock()
+	s.Reassert()
+	if v := g.view(); len(v.opts.Targets) != 1 {
+		t.Fatalf("the old search won: %v", v.log)
+	}
+}

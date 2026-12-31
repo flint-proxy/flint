@@ -197,6 +197,9 @@ func TestPfAcceptsTheRules(t *testing.T) {
 		"share, closed":       pfShareRules(GuardOptions{TUN: "utun9", CoreGID: CoreGID, Full: true, Share: true, Targets: targets}, "", nil),
 		"shared only dropped": pfDropShared(GuardOptions{TUN: "utun9", CoreGID: CoreGID, Full: true, Share: true, Targets: targets}, nil),
 	} {
+		if out, err := pfctl("", "-k", "192.0.2.0/24"); err != nil {
+			t.Errorf("ending the connections of a network: %v: %s", err, out)
+		}
 		if out, err := pfctl(rules, "-n", "-a", pfAnchor, "-f", "-"); err != nil {
 			t.Errorf("%s: %v: %s\n%s", name, err, out, rules)
 		}

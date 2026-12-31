@@ -162,19 +162,13 @@ func planShare(conns []icsState, tun string, targets []string) (steps []icsStep,
 	return steps, was, nil
 }
 
-// unrestoredSharing keeps saved entries whose connections could not be
-// observed because COM enumeration was incomplete or reading that connection
-// failed, so a later restore can try again.
-func unrestoredSharing(conns []icsState, was map[string]icsWas, incomplete bool, unreadable map[string]error) map[string]icsWas {
-	if len(was) == 0 || (!incomplete && len(unreadable) == 0) {
-		return nil
-	}
+// unrestoredSharing keeps the saved entries of connections that were not seen,
+// so that they are put back later: one could not be read, or its adapter is
+// unplugged and keeps its sharing until it is back.
+func unrestoredSharing(conns []icsState, was map[string]icsWas) map[string]icsWas {
 	var kept map[string]icsWas
 	for g, w := range was {
 		if _, ok := findState(conns, g); ok {
-			continue
-		}
-		if !incomplete && unreadable[strings.ToLower(g)] == nil {
 			continue
 		}
 		if kept == nil {
@@ -202,7 +196,10 @@ func icsShare(tunGUID string, targets []string, saved *shareSaved) error {
 			return err
 		}
 		for g := range stale {
-			delete(saved.Sharing, g)
+			// One that is unplugged stays saved until it is back.
+			if _, ok := findState(m.states(), g); ok {
+				delete(saved.Sharing, g)
+			}
 		}
 		// A tunnel the person made public by hand is theirs, and stays so.
 		ours := slicesContainFold(saved.Tunnels, tunGUID) || !m.public(tunGUID)
@@ -248,7 +245,7 @@ func icsRestore(saved *shareSaved) error {
 			return err
 		}
 		saved.Tunnels = kept
-		saved.Sharing = unrestoredSharing(conns, saved.Sharing, m.incomplete, m.unreadable)
+		saved.Sharing = unrestoredSharing(conns, saved.Sharing)
 		return nil
 	})
 }
@@ -401,7 +398,6 @@ func (c *icsConnection) do(s icsStep) error {
 type icsManager struct {
 	mgr           *comObject // INetSharingManager
 	conns         []*icsConnection
-	incomplete    bool
 	unreadableErr error
 	unreadable    map[string]error // lowercased GUID -> error when GUID is known
 }
@@ -502,7 +498,6 @@ func (m *icsManager) add(v *variant) {
 
 func (m *icsManager) recordUnreadable(guid string, err error) {
 	if guid == "" {
-		m.incomplete = true
 		if m.unreadableErr == nil {
 			m.unreadableErr = err
 		}
