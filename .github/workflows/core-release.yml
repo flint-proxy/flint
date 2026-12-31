@@ -95,7 +95,6 @@ jobs:
           for name in repository revision; do
             echo "$name=$(jq -er ".$name" flint/internal/cores/lines/concord.json | tr -d '\r')" >> "$GITHUB_OUTPUT"
           done
-          mkdir assets
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ steps.pin.outputs.repository }}
@@ -103,8 +102,7 @@ jobs:
           path: concord
           persist-credentials: false
       # The certificate authorities the core carries, pinned by Concord.
-      - uses: ./concord/.github/actions/ca-bundle
-      - run: mv assets/ca-certificates.crt concord/assets/
+      - run: bash concord/tool/fetch_ca_bundle.sh
       - name: Install the musl toolchain
         if: matrix.musl
         env:

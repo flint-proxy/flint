@@ -1,8 +1,8 @@
 {
   "api": 1,
-  "serial": 9,
+  "serial": 10,
   "mihomo": {
     "compat": "v1.19.36-flint.4",
-    "concord": "v0.1.1-8d8ee785"
+    "concord": "v0.1.1-9b4281e4"
   }
 }
