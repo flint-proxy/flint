@@ -26,6 +26,7 @@ import (
 	"context"
 	"crypto/sha256"
 	_ "embed"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -410,14 +411,37 @@ func (m *Manager) serialLocked(line string) int {
 
 // whole says a folder has the program and its archive: the folder is put in
 // place whole, and a program left without its archive, as Windows may leave
-// a file in use, is not a core to run.
+// a file in use, is not a core to run. Nor is one of another size than its
+// archive says at its end, which a disk that filled up or lost power leaves:
+// it counts as missing, so the built-in core runs and a download puts it right.
 func whole(dir, goos string) bool {
-	for _, name := range []string{programName(goos), gzName} {
-		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
-			return false
-		}
+	program, err := os.Stat(filepath.Join(dir, programName(goos)))
+	if err != nil {
+		return false
 	}
-	return true
+	packed, err := os.Open(filepath.Join(dir, gzName))
+	if err != nil {
+		return false
+	}
+	defer packed.Close()
+	var size [4]byte
+	if _, err := packed.Seek(-int64(len(size)), io.SeekEnd); err != nil {
+		return false
+	}
+	if _, err := io.ReadFull(packed, size[:]); err != nil {
+		return false
+	}
+	return program.Size() > 0 && uint32(program.Size()) == binary.LittleEndian.Uint32(size[:])
+}
+
+// writeSynced writes a file and waits for the disk to have it.
+func writeSynced(path string, b []byte, mode os.FileMode) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	return errors.Join(err, f.Sync(), f.Close())
 }
 
 // readInfo is what the core in a folder said of itself when it was kept.
@@ -873,7 +897,7 @@ func (m *Manager) download(ctx context.Context, line string, progress *Line) err
 	files := maps.Clone(o.files)
 	files[gzName] = packed
 	for name, b := range files {
-		if err := os.WriteFile(filepath.Join(tmp, name), b, 0o600); err != nil {
+		if err := writeSynced(filepath.Join(tmp, name), b, 0o600); err != nil {
 			return err
 		}
 	}
@@ -882,7 +906,7 @@ func (m *Manager) download(ctx context.Context, line string, progress *Line) err
 		return err
 	}
 	path := filepath.Join(tmp, programName(m.goos))
-	if err := os.WriteFile(path, program, 0o700); err != nil {
+	if err := writeSynced(path, program, 0o700); err != nil {
 		return err
 	}
 	// The program has to say it is the core the release names.

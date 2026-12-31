@@ -7,6 +7,7 @@ A second core.
 - All systems: **Settings › System › Core** offers Concord, a core written in Rust, beside mihomo, which stays the default. Flint downloads it when you choose it and runs it from the next connection, in every mode; in TUN the helper is installed again with it. `flintctl core use concord` and `flintctl core use mihomo` do the same. Servers, policies and settings stay as they are.
 - All systems: on Concord, a server the core cannot run exactly as imported is refused with the reason. Browser fingerprints outside REALITY are the exception: those of Firefox and Safari are sent as Chrome's, and the log says so.
 - All systems: the helper is installed again after this update.
+- All systems: a downloaded core whose file was damaged, by a full disk or lost power, no longer keeps Flint from connecting: the built-in core runs until the download is repeated.
 - All systems: lines of the core's log pasted into **Report a Problem…** are cleaned as the Android app does it. Names of servers and groups, one-word host names and hosts with a port that read like code were left in the text; the attached log was already clean.
 
 ## [0.7.0] - 2026-12-30

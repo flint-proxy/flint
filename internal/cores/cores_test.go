@@ -368,6 +368,35 @@ func TestSelectAndUpdateOfTheApp(t *testing.T) {
 	}
 }
 
+// A program cut short, as a full disk or lost power leaves it, does not run;
+// the built-in core does, and a download puts the chosen one right.
+func TestADamagedCoreIsDownloadedAgain(t *testing.T) {
+	s := newServer(t)
+	m, ctx := newManager(t, s), context.Background()
+	s.add(t, ID{1, 4}, true, core(ID{1, 4}, Compat, "v4-compat.1"), core(ID{1, 4}, Concord, "v4-second.1"))
+	if err := m.Select(ctx, Concord); err != nil {
+		t.Fatal(err)
+	}
+	path := m.Path()
+	for _, size := range []int64{0, 5} {
+		if err := os.Truncate(path, size); err != nil {
+			t.Fatal(err)
+		}
+		if m.Path() != m.BuiltInPath {
+			t.Fatalf("a core of %d bytes runs", size)
+		}
+		if err := m.Download(ctx, Concord); err != nil {
+			t.Fatal(err)
+		}
+		if m.Path() != path {
+			t.Fatalf("Path = %s after the download", m.Path())
+		}
+		if _, err := Run(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // The app and the command line share the folder and may update it at once.
 func TestTwoProcessesUpdate(t *testing.T) {
 	s := newServer(t)
