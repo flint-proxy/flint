@@ -24,6 +24,15 @@ func TestTheCoreTakesWhatTheImporterWrites(t *testing.T) {
 	} else {
 		_ = proxy.Close()
 	}
+	reality, _, _ := ingest.ParseAll("proxies:\n  - {name: r, type: vless, server: r.example, port: 443, uuid: 11111111-2222-3333-4444-555555555555, tls: true, servername: cover.example, client-fingerprint: chrome, reality-opts: {public-key: 3Vc1vBHa3AP1gEhQb0zJdzLPpGhy2RK4n5eCoR9dSUk, short-id: ab12, client-version: 26.12.31}}\n")
+	if len(reality) != 1 {
+		t.Fatal("the REALITY proxy with client-version was not read")
+	}
+	if proxy, err := adapter.ParseProxy(compile.Proxy(reality[0])); err != nil {
+		t.Errorf("the core refuses a REALITY proxy with client-version: %v", err)
+	} else {
+		_ = proxy.Close()
+	}
 	xray, _, _ := ingest.ParseAll(`[{"protocol":"vless","tag":"xr","settings":{"vnext":[{"address":"x.example","port":443,"users":[{"id":"11111111-2222-3333-4444-555555555555","encryption":"none","flow":"xtls-rprx-vision"}]}]},"streamSettings":{"network":"tcp","security":"reality","realitySettings":{"fingerprint":"qq","publicKey":"3Vc1vBHa3AP1gEhQb0zJdzLPpGhy2RK4n5eCoR9dSUk","serverName":"cover.example","shortId":"ab12","show":false,"spiderX":"/"}}}]`)
 	if len(xray) != 1 {
 		t.Fatal("the Xray outbound array was not read")

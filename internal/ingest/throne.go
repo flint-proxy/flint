@@ -858,7 +858,7 @@ var allowed = map[string]any{
 	},
 }
 
-var allowedReality = map[string]any{"public-key": nil, "short-id": nil, "support-x25519mlkem768": nil}
+var allowedReality = map[string]any{"public-key": nil, "short-id": nil, "support-x25519mlkem768": nil, "client-version": nil}
 
 var allowedReuse = map[string]any{
 	"max-concurrency": nil, "max-connections": nil, "c-max-reuse-times": nil,
@@ -881,7 +881,44 @@ func Check(s Server) error {
 	if !validPort(s.Proxy["port"]) {
 		return say.Errorf("server port %v is not a port", s.Proxy["port"])
 	}
-	return checkKeys("", s.Proxy, allowed)
+	if err := checkKeys("", s.Proxy, allowed); err != nil {
+		return err
+	}
+	download := fieldsOf(s.Proxy["xhttp-opts"])["download-settings"]
+	for _, proxy := range []any{s.Proxy, download} {
+		opts := fieldsOf(fieldsOf(proxy)["reality-opts"])
+		if version, has := opts["client-version"]; has && !validClientVersion(version) {
+			return say.Errorf("REALITY client version %q is not three numbers like 26.12.31", fmt.Sprint(version))
+		}
+	}
+	return nil
+}
+
+func fieldsOf(v any) map[string]any {
+	m, _ := v.(map[string]any)
+	return m
+}
+
+// validClientVersion: a version of Xray the core can report, three numbers up
+// to 255. Empty is the core's own.
+func validClientVersion(v any) bool {
+	text, isText := v.(string)
+	return isText && (text == "" || clientVersion(text) != nil)
+}
+
+func clientVersion(text string) []uint64 {
+	var version []uint64
+	for _, part := range strings.Split(text, ".") {
+		n, err := strconv.ParseUint(part, 10, 8)
+		if err != nil {
+			return nil
+		}
+		version = append(version, n)
+	}
+	if len(version) != 3 {
+		return nil
+	}
+	return version
 }
 
 // validPort: a whole number from 1 to 65535, as JSON or this package writes it.

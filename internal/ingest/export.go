@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -45,6 +46,11 @@ func Link(s Server) (string, error) {
 				w.query.Set("sid", sid)
 			}
 			opts.used["support-x25519mlkem768"] = true
+			// A version for a server's minClientVer is not lost: the far side
+			// says a current one of its own. An older one, for maxClientVer, is.
+			if v := clientVersion(opts.text("client-version")); v == nil || slices.Compare(v, []uint64{26, 3, 27}) >= 0 {
+				opts.used["client-version"] = true
+			}
 			w.leftover(opts, "reality-opts")
 		} else if w.flag("tls") {
 			w.query.Set("security", "tls")
