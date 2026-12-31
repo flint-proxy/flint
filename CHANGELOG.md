@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-31
+
 For scripts and AI agents.
 
 - All systems: `flintctl mcp` lets an AI agent, such as Claude Code or Codex, run Flint: turn it on and off, switch servers, policies and modes, add servers and subscriptions, and check what works. The agent starts it when it needs it; nothing runs or listens in between. The [README](README.md#command-line--ai-agents) says how to add it.
