@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/oviron/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/app"
 )
 
 func TestListSubscriptions(t *testing.T) {

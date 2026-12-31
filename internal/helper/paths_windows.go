@@ -8,8 +8,8 @@ import (
 
 	winio "github.com/tailscale/go-winio"
 
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // PipeName is where the supervisor listens: a named pipe that only the

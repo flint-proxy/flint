@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/oviron/flint/internal/say"
-	"github.com/oviron/flint/internal/winproxy"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/winproxy"
 )
 
 // NewWindowsProxy returns the system proxy of Windows: the WinINet setting of

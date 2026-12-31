@@ -23,14 +23,14 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
-	"github.com/oviron/flint/internal/agent"
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/model"
-	"github.com/oviron/flint/internal/say"
-	"github.com/oviron/flint/internal/store"
-	"github.com/oviron/flint/internal/telemetry/crash"
+	"github.com/flint-proxy/flint/internal/agent"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/model"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/telemetry/crash"
 )
 
 type host struct {

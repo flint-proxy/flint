@@ -8,10 +8,10 @@ import (
 const samplePanic = `panic: runtime error: index out of range [5] with length 3
 
 goroutine 1 [running]:
-github.com/oviron/flint/internal/core.Apply({0x0, 0x0}, {0xc000012345, 0x10, 0x10})
-	github.com/oviron/flint/internal/core/core.go:42 +0x1c
+github.com/flint-proxy/flint/internal/core.Apply({0x0, 0x0}, {0xc000012345, 0x10, 0x10})
+	github.com/flint-proxy/flint/internal/core/core.go:42 +0x1c
 main.main()
-	github.com/oviron/flint/cmd/flint-core/main.go:70 +0x2a8
+	github.com/flint-proxy/flint/cmd/flint-core/main.go:70 +0x2a8
 runtime.main()
 	runtime/proc.go:283 +0x28b
 exit status 2
@@ -34,7 +34,7 @@ func TestParseGoCrash(t *testing.T) {
 		t.Errorf("first %+v", c.Frames[0])
 	}
 	last := c.Frames[2]
-	if last.Function != "github.com/oviron/flint/internal/core.Apply" || last.Module != "github.com/oviron/flint/internal/core" ||
+	if last.Function != "github.com/flint-proxy/flint/internal/core.Apply" || last.Module != "github.com/flint-proxy/flint/internal/core" ||
 		last.File != "core.go" || last.Line != 42 || !*last.InApp {
 		t.Errorf("last %+v", last)
 	}

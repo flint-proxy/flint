@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oviron/flint/internal/agent"
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/bridge"
-	"github.com/oviron/flint/internal/model"
+	"github.com/flint-proxy/flint/internal/agent"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/bridge"
+	"github.com/flint-proxy/flint/internal/model"
 )
 
 // engine answers the model as the engine would, with the status it is set

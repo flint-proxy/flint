@@ -19,7 +19,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/oviron/flint/internal/update"
+	"github.com/flint-proxy/flint/internal/update"
 )
 
 func main() {

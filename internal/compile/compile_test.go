@@ -10,8 +10,8 @@ import (
 	_ "github.com/metacubex/mihomo/hub/executor"
 	"gopkg.in/yaml.v3"
 
-	"github.com/oviron/flint/internal/ingest"
-	"github.com/oviron/flint/internal/policy"
+	"github.com/flint-proxy/flint/internal/ingest"
+	"github.com/flint-proxy/flint/internal/policy"
 )
 
 func server(t *testing.T) ingest.Server {

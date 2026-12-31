@@ -13,9 +13,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/oviron/flint/internal/agent"
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/agent"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // runningError: another Flint of this person holds the lock.

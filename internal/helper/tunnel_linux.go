@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/oviron/flint/internal/compile"
+	"github.com/flint-proxy/flint/internal/compile"
 )
 
 // ClearTunnel removes what the core of the tunnel leaves when it dies before

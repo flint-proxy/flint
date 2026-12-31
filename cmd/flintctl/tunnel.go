@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/store"
 )
 
 // The command line reaches the helper only, and the helper runs the tunnel

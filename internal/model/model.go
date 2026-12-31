@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/bridge"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/telemetry"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/bridge"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/telemetry"
 )
 
 // HistoryLength is how many seconds of traffic the graph shows.

@@ -41,14 +41,14 @@ Under the hood, Flint runs [flint-proxy/mihomo](https://github.com/flint-proxy/m
 
 ## Features
 
-- **Strict, lossless import:** accepts share links (`VLESS`, `Hysteria2`, `TUIC`, `Trojan`, `Shadowsocks`, `VMess`), base64 subscriptions, flat and full Xray JSON configs (since `0.4.0`), Clash YAML, Throne entries, and QR codes. If an entry contains a field Flint does not understand, it refuses that entry and names the field instead of silently connecting with a dropped setting. Legacy or 128-bit ciphers (`aes-128-*`, VMess `auto`, legacy Shadowsocks stream ciphers) import normally with a non-blocking warning recommending `aes-256-gcm`, `2022-blake3-aes-256-gcm`, `chacha20-poly1305`, or `VLESS + TLS/REALITY`.
+- **Strict, lossless import:** accepts share links (`VLESS`, `Hysteria2`, `TUIC`, `Trojan`, `Shadowsocks`, `VMess`), base64 subscriptions, flat and full Xray JSON configs, Clash YAML, Throne entries, and QR codes. If an entry contains a field Flint does not understand, it refuses that entry and names the field instead of silently connecting with a dropped setting. Legacy or 128-bit ciphers (`aes-128-*`, VMess `auto`, legacy Shadowsocks stream ciphers) import normally with a non-blocking warning recommending `aes-256-gcm`, `2022-blake3-aes-256-gcm`, `chacha20-poly1305`, or `VLESS + TLS/REALITY`.
 - **Three connection modes:**
   - **Port Only** *(default)* — local HTTP/SOCKS5 mixed port (`127.0.0.1:7890`), leaving OS settings untouched.
   - **System Proxy** — local port plus OS proxy settings pointed at it, restored automatically on disconnect. On Linux this works in GNOME and KDE Plasma.
   - **TUN** — whole-host tunnel with an optional kill-switch guard (`pf` on macOS, WFP on Windows, nftables on Linux) that blocks leaks including IPv6, even if the core crashes.
 - **Routing policies & visual editor:** switch between built-in policies (*Russia direct*, *Local addresses direct*, *Everything through the server*) or write your own using domain lists, GeoSite/GeoIP rule sets, and raw mihomo rules.
 - **Real latency & exit inspection:** measures warm-connection response times, detects each server's actual exit country and IP, tracks live upload/download throughput, and lets you inspect or close individual connections.
-- **Subscriptions & server groups:** scheduled subscription updates with traffic quota, reset date, announcement and support link of the provider (`Subscription-Userinfo`, `Subscription-Refill-Date`, `Announce`, `Support-Url`), support for Happ-gated subscriptions and `happ://add/` wrapper links (`0.4.0`, excluding encrypted `happ://crypt*`), collapsible group headers on All Servers, manual server folders (*Move to Group…* and `flintctl group`), plus full JSON backups. A backup holds your server keys and is not encrypted: Flint saves it readable only by your user, so keep it where file permissions are enforced (not, for example, on a FAT or exFAT USB stick or a drive that ignores ownership).
+- **Subscriptions & server groups:** scheduled subscription updates with traffic quota, reset date, announcement and support link of the provider (`Subscription-Userinfo`, `Subscription-Refill-Date`, `Announce`, `Support-Url`), support for Happ-gated subscriptions and `happ://add/` wrapper links (excluding encrypted `happ://crypt*`), collapsible group headers on All Servers, manual server folders (*Move to Group…* and `flintctl group`), plus full JSON backups. A backup holds your server keys and is not encrypted: Flint saves it readable only by your user, so keep it where file permissions are enforced (not, for example, on a FAT or exFAT USB stick or a drive that ignores ownership).
 - **Two cores that update on their own:** mihomo is built in, and Concord is downloaded when you choose it. Core releases, apart from the app's, bring newer builds of both for every system. Flint takes only the ones that fit its version and whose Ed25519 and ML-DSA-65 signatures check; see [Core](#core).
 - **Optional reports:** crash reports and usage statistics are off until you agree, and are cleaned of your servers, keys and addresses; see [PRIVACY.md](PRIVACY.md).
 - **Built for daily desktop use:** quick controls in the menu bar or tray, global connect shortcut (macOS and Windows), launch at login, optional LAN sharing with Basic/SOCKS5 authentication, English & Russian UI, and an optional **Captain Flint** pirate icon in Settings.
@@ -178,7 +178,7 @@ rm -rf ~/.config/flint ~/.config/autostart/io.github.oviron.flint.desktop
 
 ## Updates & Verification
 
-Flint checks GitHub Releases once a day (configurable in Settings). Installed macOS and Windows copies download, verify, and apply updates automatically; portable copies open the release page. On Linux, Flint offers the new version in the tray menu and in Settings and opens its release page when you choose it; install the new package with your package manager, and a running Flint restarts as the new version by itself.
+Flint checks GitHub Releases once a day (configurable in Settings). Installed macOS and Windows copies offer the new version in the menu and in Settings, and download, verify and install it when you choose it; portable copies open the release page. On Linux, Flint offers the new version in the tray menu and in Settings and opens its release page when you choose it; install the new package with your package manager, and a running Flint restarts as the new version by itself.
 
 An update is only offered and installed if:
 1. `SHA256SUMS.sig` verifies against the project's **Ed25519** public key compiled into Flint, and `SHA256SUMS.mldsa65.sig`, when the release has it, against its **ML-DSA-65** key.
@@ -208,7 +208,7 @@ Flint carries [mihomo](https://github.com/MetaCubeX/mihomo) with current browser
 In its place Flint can run [Concord](https://github.com/flint-proxy/concord), a core written in Rust that reads the same configs. It is not part of the app: Flint downloads it when you choose it. mihomo stays the default.
 
 - **Choosing:** **Settings › System › Core**, or `flintctl core use concord` and `flintctl core use mihomo`. The choice takes effect at the next connection, in all three modes and for latency checks; servers, policies and settings stay as they are.
-- **What differs on Concord:** a server it cannot run exactly as imported is refused with the reason, never run without the setting. Browser fingerprints are the exception, and the core's log says so: outside REALITY those of Firefox and Safari are sent as Chrome's, and those of Chrome 155 and Edge as older ones of Chrome; with REALITY, `360` is. A server that has to look like Firefox over plain TLS should stay on mihomo.
+- **What differs on Concord:** a server it cannot run exactly as imported is refused with the reason, never run without the setting. Browser fingerprints are the exception, and the core's log says so: outside REALITY those of Firefox and Safari are sent as Chrome's, and those of Chrome 155 and Edge as older ones of Chrome; with REALITY, `360` and `android` are. A server that has to look like Firefox over plain TLS should stay on mihomo.
 
 - **Updating:** once a day, while checking for updates is on, Flint looks for a newer build and offers it in **Settings › System › Core**; `flintctl core update` does it by hand. An update of mihomo runs in place of the built-in core until **Use Built-In** (`flintctl core remove`) or an app update that carries a newer one. It takes effect at the next connection; Flint does not drop a running connection, and with it the leak guard, to switch. In TUN the helper has to be installed again with a new or another core, which Flint asks for before the tunnel starts; until then the tunnel runs the core the helper has.
 - **Where the cores come from:** releases tagged `core-<API>.<serial>` of this repository, built by its workflow (`scripts/cores.sh`) with a signed `SHA256SUMS`. The API number says which versions of Flint and cores understand each other: Flint takes a core only of its own API and never one older than it was built with. A build made by hand downloads none: it has the built-in core, and Concord when `scripts/cores.sh beside` built it from a checkout.
@@ -245,10 +245,10 @@ The script builds for the machine it runs on (x86_64 or aarch64); it does not cr
 
 See [AGENTS.md](AGENTS.md) for repository layout, architecture invariants, and CI checks.
 
-**Releasing:** add the version notes to [CHANGELOG.md](CHANGELOG.md), tag `vX.Y.Z`, push the tag and `release.yml` builds, attests, signs and publishes everything:
+**Releasing:** add the version notes to [CHANGELOG.md](CHANGELOG.md), make sure the core release `core-$(scripts/cores.sh release)` is published, tag `vX.Y.Z`, push the tag and `release.yml` builds, attests, signs and publishes everything:
 
 ```sh
-git tag -a v0.1.0 -m v0.1.0 && git push origin v0.1.0
+git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z
 ```
 
 </details>

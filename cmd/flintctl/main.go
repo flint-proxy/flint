@@ -15,11 +15,11 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/compile"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/compile"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/store"
 )
 
 const usage = `usage:

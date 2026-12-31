@@ -16,8 +16,8 @@ import (
 	winio "github.com/tailscale/go-winio"
 	"golang.org/x/sys/windows/svc"
 
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/telemetry/crash"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/telemetry/crash"
 )
 
 // ServiceName is the name the helper is installed under.

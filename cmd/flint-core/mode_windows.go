@@ -7,7 +7,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/oviron/flint/internal/winproxy"
+	"github.com/flint-proxy/flint/internal/winproxy"
 )
 
 // otherMode handles -sysproxy: the helper starts the core as the user to read

@@ -45,15 +45,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/say"
-	"github.com/oviron/flint/internal/update"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/update"
 )
 
 const (
-	// Compat is mihomo with Flint's fixes. The name is from when upstream
-	// mihomo and a third build were lines beside it, and is what the file
-	// names, the settings and the released apps know it by.
+	// Compat is mihomo with Flint's fixes. The name is what the file names,
+	// the settings and the released apps know it by.
 	Compat = "compat"
 	// Concord is a core of its own, written in Rust, that reads the same
 	// configs: bins/flint of flint-proxy/concord, at the revision

@@ -13,7 +13,7 @@ import (
 	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
 
-	traymenu "github.com/oviron/flint/internal/tray"
+	traymenu "github.com/flint-proxy/flint/internal/tray"
 )
 
 // The icon in the panel is a StatusNotifierItem, the D-Bus protocol KDE,

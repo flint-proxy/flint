@@ -22,9 +22,9 @@ import (
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel/statistic"
 
-	"github.com/oviron/flint/internal/compile"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/compile"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 var mu sync.Mutex

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	builtin "github.com/oviron/flint/telemetry"
+	builtin "github.com/flint-proxy/flint/telemetry"
 )
 
 // Endpoints is where reports and statistics go, if anywhere: Flint's own

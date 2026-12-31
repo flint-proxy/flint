@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	builtin "github.com/oviron/flint/telemetry"
+	builtin "github.com/flint-proxy/flint/telemetry"
 )
 
 func TestBuiltInEndpointsRead(t *testing.T) {

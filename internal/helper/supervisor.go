@@ -20,12 +20,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/compile"
-	"github.com/oviron/flint/internal/ingest"
-	"github.com/oviron/flint/internal/policy"
-	"github.com/oviron/flint/internal/say"
-	"github.com/oviron/flint/internal/telemetry/crash"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/compile"
+	"github.com/flint-proxy/flint/internal/ingest"
+	"github.com/flint-proxy/flint/internal/policy"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/telemetry/crash"
 )
 
 // tunPrefix is the address range of the tunnel device the core creates.

@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/ingest"
-	"github.com/oviron/flint/internal/policy"
-	"github.com/oviron/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/ingest"
+	"github.com/flint-proxy/flint/internal/policy"
+	"github.com/flint-proxy/flint/internal/store"
 )
 
 // A change that what runs refuses leaves no trace: the next change applies

@@ -18,7 +18,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/oviron/flint/internal/update"
+	"github.com/flint-proxy/flint/internal/update"
 )
 
 func TestReleaseFile(t *testing.T) {

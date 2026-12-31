@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/store"
-	"github.com/oviron/flint/internal/telemetry"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/telemetry"
 )
 
 // cmdTelemetry shows or sets the consent to crash reports and statistics.

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // release is which build runs, as reports and statistics name it.

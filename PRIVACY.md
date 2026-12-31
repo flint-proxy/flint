@@ -80,8 +80,7 @@ goes with a problem report only when you choose so.
 
 ## Subscriptions
 
-When fetching a subscription without a custom **Client name**, Flint (since
-`0.4.0`) sends two requests to your subscription URL in parallel: one with
+When fetching a subscription without a custom **Client name**, Flint sends two requests to your subscription URL in parallel: one with
 `User-Agent: Flint/0.1`, and one with `User-Agent: Happ/3.6.0` and an `x-hwid`
 header containing a random RFC 4122 v4 UUID generated once per install and
 saved locally in `state.json`. This allows panels gated behind the Happ client

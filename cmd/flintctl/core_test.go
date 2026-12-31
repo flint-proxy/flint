@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/oviron/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/helper"
 )
 
 func TestAHeldTunnelIsNotDroppedForAnotherCore(t *testing.T) {

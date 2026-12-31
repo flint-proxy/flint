@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 func mustParse(t *testing.T, link string) Server {

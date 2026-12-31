@@ -13,9 +13,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/ingest"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/ingest"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // Version says which requests the installed helper understands. Raise it

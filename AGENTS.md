@@ -40,7 +40,7 @@ menu of Windows and Linux (`internal/tray`).
   `API` is the contract between the app or the helper and a core: raise it by
   hand when a core built before a change would not serve an app built after it,
   or the other way round (`cores.ID` says what counts). `SERIAL` grows with the
-  cores; `scripts/cores.sh tidy` raises it when the mihomo changes, and
+  cores; `scripts/cores.sh tidy` raises it when the mihomo or the pinned Concord changes, and
   `scripts/cores.sh raise` for another change of the core. The app and the
   helper take a core only of their own API, never one older than they were
   built with, and only with `SHA256SUMS` signed by both release keys. Root
@@ -186,7 +186,7 @@ menu of Windows and Linux (`internal/tray`).
 - `l10n` — the strings of every app, keyed by their English text, in the
   macOS formats; `ru.lproj` holds the Russian. The Windows parts read the same
   files, and the Linux window carries them as resources.
-- `assets` — the app icons (`icon-1024.png` and `icon-pirate-1024.png`).
+- `assets` — the app icons (`icon-1024.png`, `icon-dev-1024.png` for the dev channel and `icon-pirate-1024.png`).
 
 ## Checks
 
@@ -259,7 +259,7 @@ CI (`.github/workflows/ci.yml`) runs on `main` and pull requests into
 it, but not for changes to the READMEs, `LICENSE` or `docs/` alone. It runs
 gitleaks; the Go checks on Linux (with `-race`), macOS and Windows; govulncheck
 for every build; and builds the three apps. It also checks that
-`release.json` follows `go.mod` and that a built core says what it is. The Linux job also runs
+`release.json` follows `go.mod` and `concord.json` and that a built core says what it is. The Linux job also runs
 shellcheck on the scripts, builds the packages, validates the desktop file
 and the metainfo, runs lintian on the deb, and installs each x64 package in a
 clean Ubuntu, Fedora and Arch container, runs `flintctl version` and

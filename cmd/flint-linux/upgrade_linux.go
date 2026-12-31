@@ -5,8 +5,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // A package upgrade replaces the programs under a running Flint and restarts

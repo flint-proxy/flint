@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/bridge"
-	"github.com/oviron/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/bridge"
+	"github.com/flint-proxy/flint/internal/helper"
 )
 
 // engine is a fake engine: one server, and a tunnel that goes on and off.

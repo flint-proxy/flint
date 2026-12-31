@@ -16,7 +16,7 @@ CORE_TAGS := no_easytier,no_zerotier
 # The release workflow sets CHANNEL=release: only such a copy updates itself.
 # CHANNEL=dev (or `make app-dev`) builds a side-by-side Flint Dev copy.
 CHANNEL ?=
-RELEASE := -trimpath -ldflags "-s -w -X github.com/oviron/flint/internal/build.Version=$(VERSION) -X github.com/oviron/flint/internal/build.Channel=$(CHANNEL)"
+RELEASE := -trimpath -ldflags "-s -w -X github.com/flint-proxy/flint/internal/build.Version=$(VERSION) -X github.com/flint-proxy/flint/internal/build.Channel=$(CHANNEL)"
 
 ifeq ($(CHANNEL),dev)
 APP_BUNDLE   := dist/Flint Dev.app

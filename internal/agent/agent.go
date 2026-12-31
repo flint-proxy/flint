@@ -22,13 +22,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/oviron/flint/internal/bridge"
-	"github.com/oviron/flint/internal/cores"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/model"
-	"github.com/oviron/flint/internal/say"
-	"github.com/oviron/flint/internal/telemetry"
-	"github.com/oviron/flint/internal/update"
+	"github.com/flint-proxy/flint/internal/bridge"
+	"github.com/flint-proxy/flint/internal/cores"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/model"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/telemetry"
+	"github.com/flint-proxy/flint/internal/update"
 )
 
 // Message is what a client sends.

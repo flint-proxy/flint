@@ -14,7 +14,7 @@ Pull requests without DCO sign-off on all commits cannot be merged.
 
 ## Development Setup
 
-- **Go:** `1.26`+ (see `go.mod`)
+- **Go:** `1.27`+ (see `go.mod`)
 - **macOS:** Xcode Command Line Tools (`make check`, `make app`)
 - **Windows:** .NET SDK (`windows\build.ps1`)
 - **Linux:** `valac`, `meson`, `ninja-build`, `pkg-config`, GTK 4.14+, libadwaita 1.5+, `json-glib`, `libqrencode`, `zbar` (`linux/build.sh`)

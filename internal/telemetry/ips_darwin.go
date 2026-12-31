@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/oviron/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/build"
 )
 
 // collectIPS takes the system's crash reports of this app newer than the

@@ -88,7 +88,7 @@ try {
         }
         $env:GOOS = 'windows'
         $env:GOARCH = if ($Arch -eq 'arm64') { 'arm64' } else { 'amd64' }
-        $ldflags = "-s -w -X github.com/oviron/flint/internal/build.Version=$Version -X github.com/oviron/flint/internal/build.Channel=$Channel"
+        $ldflags = "-s -w -X github.com/flint-proxy/flint/internal/build.Version=$Version -X github.com/flint-proxy/flint/internal/build.Channel=$Channel"
         go build -trimpath -ldflags "$ldflags -H windowsgui" -o "$out\Flint.exe" ./cmd/flint-windows
         if ($LASTEXITCODE -ne 0) { throw 'Flint.exe did not build' }
         # The same tags as CORE_TAGS in the Makefile.

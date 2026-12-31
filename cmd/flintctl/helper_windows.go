@@ -14,8 +14,8 @@ import (
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/helper"
 )
 
 // helperDir is where the service runs from: only administrators may change

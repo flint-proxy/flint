@@ -5,7 +5,7 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/oviron/flint/internal/compile"
+	"github.com/flint-proxy/flint/internal/compile"
 )
 
 func TestTunNameFrom(t *testing.T) {

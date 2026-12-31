@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oviron/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/build"
 )
 
 func TestErrorKind(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 const (

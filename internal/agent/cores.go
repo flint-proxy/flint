@@ -3,11 +3,11 @@ package agent
 import (
 	"path/filepath"
 
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/cores"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/cores"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/store"
 )
 
 // StartCores lets the person choose the core: the app runs the chosen one
