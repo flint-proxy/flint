@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- All systems: a REALITY server that asks for a recent Xray (`minClientVer`) answered Flint with its cover site, and the connection failed with a certificate error. Both cores now name Xray 26.12.31 to it, for servers added in any way: a link, a subscription, JSON of Xray, a backup. On Concord update the core once, in **Settings › System › Core**.
+- All systems: servers of a Clash subscription with `reality-opts.client-version` are imported; they were refused. The version given there is the one the server is told, and it stays in the state file and in backups. A share link has no place for it: a server is refused as a link when its version is older than 26.3.27 or newer than the one the core names.
+- All systems: the helper is installed again after this update.
+
 ## [0.9.0] - 2026-12-31
 
 For scripts and AI agents.

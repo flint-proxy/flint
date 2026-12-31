@@ -5,11 +5,20 @@ import (
 	"encoding/json"
 	"net"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/flint-proxy/flint/internal/say"
+)
+
+// minClientVersion is the oldest Xray a server asks for by itself, and
+// coreClientVersion the one both cores say to a REALITY server when
+// client-version is not set.
+var (
+	minClientVersion  = []uint64{26, 3, 27}
+	coreClientVersion = []uint64{26, 12, 31}
 )
 
 // Link writes a server as a share link, the kind Parse reads. A server with
@@ -45,6 +54,13 @@ func Link(s Server) (string, error) {
 				w.query.Set("sid", sid)
 			}
 			opts.used["support-x25519mlkem768"] = true
+			// A version for a server's minClientVer is not lost: without one the
+			// far side says coreClientVersion or newer. An older one, for
+			// maxClientVer, and one newer than the core's are.
+			v := clientVersion(opts.text("client-version"))
+			if v == nil || slices.Compare(v, minClientVersion) >= 0 && slices.Compare(v, coreClientVersion) <= 0 {
+				opts.used["client-version"] = true
+			}
 			w.leftover(opts, "reality-opts")
 		} else if w.flag("tls") {
 			w.query.Set("security", "tls")

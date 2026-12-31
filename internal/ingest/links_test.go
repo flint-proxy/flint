@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"encoding/base64"
+	"fmt"
 	"net/url"
 	"reflect"
 	"strings"
@@ -239,6 +240,55 @@ proxy-groups: []
 	// Links stay links.
 	if _, _, n := ParseAll("hy2://p@b.example:443#b\n\nvless://u@a.example:443?security=reality&pbk=K#a\n"); n != 2 {
 		t.Fatalf("got %d", n)
+	}
+}
+
+// The version of Xray a REALITY server is told stays with the server: in the
+// state file, in a backup, and for the core, in both halves of XHTTP.
+func TestRealityClientVersion(t *testing.T) {
+	const node = `  - name: %s
+    type: vless
+    server: a.example
+    port: 443
+    uuid: 11111111-2222-3333-4444-555555555555
+    tls: true
+    servername: cover.example
+    client-fingerprint: chrome
+    reality-opts: {public-key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, short-id: "ab", client-version: %s}
+`
+	entry := func(name, version string) string { return fmt.Sprintf(node, name, version) }
+	split := entry("split", "26.12.31") + `    network: xhttp
+    xhttp-opts:
+      path: /x
+      download-settings: {server: b.example, reality-opts: {public-key: K, client-version: %s}}
+`
+	servers, refused, n := ParseAll("proxies:\n" + entry("bare", "26.12.31") + entry("quoted", `"26.3.27"`) + entry("old", "1.8.2") +
+		entry("empty", `""`) + entry("future", "27.1.0") + fmt.Sprintf(split, "26.12.31") +
+		entry("short", "26.12") + entry("large", "26.12.256") + entry("word", "latest") + fmt.Sprintf(split, "26"))
+	if n != 10 || len(servers) != 6 || len(refused) != 4 {
+		t.Fatalf("got %d entries, %d servers, %+v", n, len(servers), refused)
+	}
+	for _, r := range refused {
+		if !strings.Contains(r.Reason, "client version") {
+			t.Errorf("got %q", r.Reason)
+		}
+	}
+	for i, want := range []string{"26.12.31", "26.3.27", "1.8.2", "", "27.1.0", "26.12.31"} {
+		kept := stored(t, servers[i])
+		if err := Check(kept); err != nil {
+			t.Errorf("%s: %v", kept.Name, err)
+		}
+		if got := kept.Proxy["reality-opts"].(map[string]any)["client-version"]; got != want {
+			t.Errorf("%s: got %v, want %q", kept.Name, got, want)
+		}
+	}
+	// A link has no place for it. One the core says or outdoes can go; an old
+	// one, for maxClientVer, and one newer than the core's cannot.
+	for i, carried := range []bool{true, true, false, true, false} {
+		_, err := Link(stored(t, servers[i]))
+		if (err == nil) != carried || err != nil && !strings.Contains(err.Error(), "reality-opts.client-version") {
+			t.Errorf("%s: got %v", servers[i].Name, err)
+		}
 	}
 }
 

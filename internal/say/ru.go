@@ -157,6 +157,7 @@ var ru = map[string]string{
 	"security %q is not supported for hysteria2":                                   "защита «%s» не поддерживается для Hysteria2",
 	"the server has no name":                                                       "у сервера нет имени",
 	"the server has no address":                                                    "у сервера нет адреса",
+	"REALITY client version %q is not three numbers like 26.12.31":                 "версия клиента REALITY «%s» — не три числа вида 26.12.31",
 	"server port %v is not a port":                                                 "порт сервера %v не похож на порт",
 	"server type %q is not allowed":                                                "тип сервера «%s» не допускается",
 	"server field %q is not allowed":                                               "поле сервера «%s» не допускается",
