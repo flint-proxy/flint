@@ -59,7 +59,7 @@ const (
 )
 
 // RemoteURL is endpoints.json on the main branch.
-const RemoteURL = "https://api.github.com/repos/oviron/flint/contents/telemetry/endpoints.json?ref=main"
+const RemoteURL = "https://api.github.com/repos/flint-proxy/flint/contents/telemetry/endpoints.json?ref=main"
 
 // remote is endpoints.json as last fetched: it can move the endpoints, or
 // turn everything off (enabled: false), without a release.

@@ -4,8 +4,8 @@
 // libadwaita. There is no shortcut to connect: the host offers none on Linux
 // (app.noHotKey), as Wayland gives one only through a portal.
 public class Flint.SettingsView : Object, Flint.Page {
-    const string LICENSE = "https://github.com/oviron/flint/blob/main/LICENSE";
-    const string SOURCE = "https://github.com/oviron/flint";
+    const string LICENSE = "https://github.com/flint-proxy/flint/blob/main/LICENSE";
+    const string SOURCE = "https://github.com/flint-proxy/flint";
 
     unowned MainWindow window;
     Agent agent { get { return window.agent; } }

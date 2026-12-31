@@ -218,7 +218,7 @@ public sealed class SettingsPage : IPage
         var licenseButton = new Button { Content = L.T("Source & License…") };
         licenseButton.Click += (_, _) =>
         {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/oviron/flint/blob/main/LICENSE") { UseShellExecute = true }); }
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/flint-proxy/flint/blob/main/LICENSE") { UseShellExecute = true }); }
             catch (Exception) { }
         };
         Ui.Add(system, Group(Row(L.T("License"),

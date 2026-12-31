@@ -3,14 +3,14 @@
 ## Reporting a problem
 
 Report a vulnerability privately through
-[GitHub's private reporting](https://github.com/oviron/flint/security/advisories/new),
+[GitHub's private reporting](https://github.com/flint-proxy/flint/security/advisories/new),
 not in a public issue. Say what is affected, how to reproduce it and what it
 lets an attacker do.
 
 Only the latest release is fixed. Problems of the core itself belong to
 [mihomo](https://github.com/MetaCubeX/mihomo) unless they come from the
-changes of [oviron/mihomo](https://github.com/oviron/mihomo), or to
-[Concord](https://github.com/oviron/concord) when that core is chosen.
+changes of [flint-proxy/mihomo](https://github.com/flint-proxy/mihomo), or to
+[Concord](https://github.com/flint-proxy/concord) when that core is chosen.
 
 ## What runs with privileges
 

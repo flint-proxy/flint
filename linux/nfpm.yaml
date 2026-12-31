@@ -11,7 +11,7 @@ arch: ${ARCH}
 version: ${VERSION}
 maintainer: oviron <oviron@users.noreply.github.com>
 vendor: oviron
-homepage: https://github.com/oviron/flint
+homepage: https://github.com/flint-proxy/flint
 license: GPL-3.0-only
 section: net
 description: |-

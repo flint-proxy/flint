@@ -11,7 +11,7 @@
 -->
 <policyconfig>
   <vendor>Flint</vendor>
-  <vendor_url>https://github.com/oviron/flint</vendor_url>
+  <vendor_url>https://github.com/flint-proxy/flint</vendor_url>
   <icon_name>io.github.oviron.flint</icon_name>
   <action id="io.github.oviron.flint.helper">
     <description>Install or remove the Flint helper</description>

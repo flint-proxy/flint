@@ -49,4 +49,4 @@ type Crash struct {
 const MaxPending = 5
 
 // PrivacyURL is the public description of what is sent.
-const PrivacyURL = "https://github.com/oviron/flint/blob/main/PRIVACY.md"
+const PrivacyURL = "https://github.com/flint-proxy/flint/blob/main/PRIVACY.md"

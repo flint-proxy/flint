@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Flint moved on GitHub to its own organization, [flint-proxy](https://github.com/flint-proxy). Installed copies find updates as before.
 - All systems: the built-in core is now `v1.19.36-flint.4`, tested against Xray-core 26.12.31. XHTTP servers with the fingerprint of Firefox or Safari get the headers of that browser; they were Chrome's and did not match the TLS handshake.
 
 ## [0.8.0] - 2026-12-31

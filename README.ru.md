@@ -1,18 +1,16 @@
 <div align="center">
 
-<img src="assets/icon-1024.png" alt="Flint" width="128" height="128">
-
-# Flint
+<a href="https://github.com/flint-proxy"><img src="https://raw.githubusercontent.com/flint-proxy/.github/main/brand/banner-flint.jpg" alt="Flint: родной прокси-клиент для macOS, Windows и Linux" width="100%"></a>
 
 **Нативный десктопный прокси-клиент для macOS, Windows и Linux на ядре mihomo.**
 
 [English](README.md) · **Русский**
 
 <p>
-  <a href="https://github.com/oviron/flint/releases/latest"><img src="https://img.shields.io/github/v/release/oviron/flint?style=flat-square&color=FF6B00&logo=github" alt="Последний релиз"></a>
-  <a href="https://github.com/oviron/flint/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/oviron/flint/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="Статус CI"></a>
-  <a href="https://github.com/oviron/flint/releases/latest"><img src="https://img.shields.io/badge/platforms-macOS%2015%2B%20%7C%20Windows%2010%2B%20%7C%20Linux-162B3D?style=flat-square" alt="Платформы"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/oviron/flint?style=flat-square&color=2B6CB0" alt="Лицензия GPL-3.0"></a>
+  <a href="https://github.com/flint-proxy/flint/releases/latest"><img src="https://img.shields.io/github/v/release/flint-proxy/flint?style=flat-square&color=FF6B00&logo=github" alt="Последний релиз"></a>
+  <a href="https://github.com/flint-proxy/flint/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/flint-proxy/flint/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="Статус CI"></a>
+  <a href="https://github.com/flint-proxy/flint/releases/latest"><img src="https://img.shields.io/badge/platforms-macOS%2015%2B%20%7C%20Windows%2010%2B%20%7C%20Linux-162B3D?style=flat-square" alt="Платформы"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/flint-proxy/flint?style=flat-square&color=2B6CB0" alt="Лицензия GPL-3.0"></a>
 </p>
 
 <p>
@@ -22,7 +20,7 @@
   <a href="#обновления-и-проверка-подлинности">Проверка</a> ·
   <a href="#как-это-устроено">Архитектура</a> ·
   <a href="#сборка-из-исходников">Сборка</a> ·
-  <a href="https://github.com/oviron/flint-android/blob/main/README.ru.md">Android-версия</a>
+  <a href="https://github.com/flint-proxy/flint-android/blob/main/README.ru.md">Android-версия</a>
 </p>
 
 <br>
@@ -39,7 +37,7 @@
 
 Flint объединяет общий Go-движок и нативный интерфейс под каждую систему: **AppKit** на macOS, **WPF** (.NET Framework 4.8) на Windows и **GTK 4 с libadwaita** на Linux. Без Electron, WebView и встроенных рантаймов: при закрытии окно освобождает память, а клиент остаётся в строке меню или в трее.
 
-Внутри работает [oviron/mihomo](https://github.com/oviron/mihomo) — mihomo v1.19.36 с отпечатками свежих браузеров и исправлениями для серверов Xray-core, то же ядро, что и в Android-приложении [oviron/flint-android](https://github.com/oviron/flint-android).
+Внутри работает [flint-proxy/mihomo](https://github.com/flint-proxy/mihomo) — mihomo v1.19.36 с отпечатками свежих браузеров и исправлениями для серверов Xray-core, то же ядро, что и в Android-приложении [flint-proxy/flint-android](https://github.com/flint-proxy/flint-android).
 
 ## Возможности
 
@@ -96,7 +94,7 @@ Flint объединяет общий Go-движок и нативный инт
 
 ## Установка
 
-Скачайте нужную сборку в [последнем релизе на GitHub](https://github.com/oviron/flint/releases/latest).
+Скачайте нужную сборку в [последнем релизе на GitHub](https://github.com/flint-proxy/flint/releases/latest).
 
 | Платформа | Файл | Требования и примечания |
 | :--- | :--- | :--- |
@@ -156,7 +154,7 @@ rm -rf ~/.config/flint ~/.config/autostart/io.github.oviron.flint.desktop
 - **Linux:** пакеты не подписаны, своего репозитория у Flint пока нет. Перед установкой сверьте файл с `SHA256SUMS` и аттестацией (подробнее в разделе [Обновления и проверка подлинности](#обновления-и-проверка-подлинности)):
   ```sh
   sha256sum -c SHA256SUMS --ignore-missing
-  gh attestation verify Flint-X.Y.Z-linux-x64.deb -R oviron/flint
+  gh attestation verify Flint-X.Y.Z-linux-x64.deb -R flint-proxy/flint
   ```
 
 </details>
@@ -190,8 +188,10 @@ Flint проверяет новые релизы на GitHub раз в сутк�
 
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing    # на Linux: sha256sum
-gh attestation verify Flint-<version>-macos-arm64.dmg -R oviron/flint
+gh attestation verify Flint-<version>-macos-arm64.dmg -R flint-proxy/flint
 ```
+
+Файлы до `0.8.0` включительно собраны до переезда репозитория из `oviron`: для них вместо `-R flint-proxy/flint` укажите `--owner oviron`.
 
 ## Как это устроено
 
@@ -203,9 +203,9 @@ gh attestation verify Flint-<version>-macos-arm64.dmg -R oviron/flint
 
 ## Ядро
 
-В Flint встроено ядро [mihomo](https://github.com/MetaCubeX/mihomo) с отпечатками свежих браузеров (Chrome 155, Firefox 158) и исправлениями для серверов Xray-core: [oviron/mihomo](https://github.com/oviron/mihomo/blob/compat/README.ru.md) `v1.19.36-flint.4`. Первая часть версии — версия mihomo у авторов, вторая — номер нашей сборки на ней.
+В Flint встроено ядро [mihomo](https://github.com/MetaCubeX/mihomo) с отпечатками свежих браузеров (Chrome 155, Firefox 158) и исправлениями для серверов Xray-core: [flint-proxy/mihomo](https://github.com/flint-proxy/mihomo/blob/compat/README.ru.md) `v1.19.36-flint.4`. Первая часть версии — версия mihomo у авторов, вторая — номер нашей сборки на ней.
 
-Вместо него может работать [Concord](https://github.com/oviron/concord) — ядро на Rust, которое читает те же конфигурации. В приложение оно не входит: Flint скачивает его, когда вы его выберете. По умолчанию работает mihomo.
+Вместо него может работать [Concord](https://github.com/flint-proxy/concord) — ядро на Rust, которое читает те же конфигурации. В приложение оно не входит: Flint скачивает его, когда вы его выберете. По умолчанию работает mihomo.
 
 - **Выбор:** **Настройки › Система › Ядро** или `flintctl core use concord` и `flintctl core use mihomo`. Выбор начинает работать со следующего подключения, во всех трёх режимах и при замере задержки; серверы, политики и настройки остаются прежними.
 - **Чем отличается Concord:** если он не может запустить сервер в точности так, как тот импортирован, он отказывается и называет причину, а не работает без настройки. Исключение — отпечатки браузеров, и об этом пишет журнал ядра: без REALITY вместо Firefox и Safari отправляется отпечаток Chrome, а вместо Chrome 155 и Edge — более старый Chrome; с REALITY так же заменяется `360`. Если сервер по обычному TLS должен видеть именно Firefox, оставьте mihomo.
@@ -255,25 +255,7 @@ git tag -a v0.1.0 -m v0.1.0 && git push origin v0.1.0
 
 ## Экосистема Flint
 
-Flint устроен как набор небольших независимых репозиториев. Приложения и Android JNI-библиотека — самостоятельные проекты, а форки `mihomo` и `utls` — **временные наборы патчей**, которые существуют только пока апстрим отстаёт по конкретным актуальным фичам (свежие TLS-отпечатки браузеров и совместимость с Xray-core 26.12.31); по мере принятия изменений в апстриме патчи убираются.
-
-```mermaid
-flowchart LR
-  FD["<b>oviron/flint</b><br/>macOS · Windows · Linux"] --> MH
-  FA["<b>oviron/flint-android</b><br/>Android-клиент"] --> LM["<b>oviron/libmihomo-android</b><br/>Android JNI .aar"]
-  LM --> MH["<b>oviron/mihomo</b><br/>временные патчи"]
-  MH --> UT["<b>oviron/utls</b><br/>временные патчи"]
-  MH -. "ребейз на теги" .-> UP["MetaCubeX/mihomo"]
-  FD -. "по выбору" .-> CO["<b>oviron/concord</b><br/>форк concord-net/concord"]
-```
-
-| Репозиторий | Роль | Статус |
-| :--- | :--- | :--- |
-| **[oviron/flint](https://github.com/oviron/flint/blob/main/README.ru.md)** | Нативный десктопный клиент (macOS AppKit, Windows WPF, Linux GTK 4) | Самостоятельный продукт |
-| **[oviron/flint-android](https://github.com/oviron/flint-android/blob/main/README.ru.md)** | Android-клиент (Flutter + Kotlin Material 3) | Самостоятельный продукт |
-| **[oviron/libmihomo-android](https://github.com/oviron/libmihomo-android/blob/main/README.ru.md)** | Отдельная Android JNI-библиотека `.aar` поверх mihomo | Самостоятельная библиотека |
-| **[oviron/mihomo](https://github.com/oviron/mihomo/blob/compat/README.ru.md)** | Патчи поверх `MetaCubeX/mihomo` | Временный форк до апстрима |
-| **[oviron/utls](https://github.com/oviron/utls/blob/oviron/README.ru.md)** | Firefox 158, Chrome 155, фикс P-256 key share и zstd CVE | Временный форк до апстрима |
+Часть [Flint](https://github.com/flint-proxy): приложения для macOS, Windows, Linux, Android и роутеров на двух ядрах, mihomo и Concord. Все репозитории и их связи — на [странице организации](https://github.com/flint-proxy#how-the-repositories-fit-together).
 
 ## Лицензия и благодарности
 

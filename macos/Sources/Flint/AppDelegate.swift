@@ -124,8 +124,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: style]
         )
         let link = NSAttributedString(
-            string: "github.com/oviron/flint",
-            attributes: [.font: NSFont.systemFont(ofSize: 11), .link: URL(string: "https://github.com/oviron/flint")!, .paragraphStyle: style]
+            string: "github.com/flint-proxy/flint",
+            attributes: [.font: NSFont.systemFont(ofSize: 11), .link: URL(string: "https://github.com/flint-proxy/flint")!, .paragraphStyle: style]
         )
         text.append(link)
         NSApp.orderFrontStandardAboutPanel(options: [.credits: text])
