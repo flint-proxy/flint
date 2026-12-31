@@ -198,8 +198,17 @@ func listCores(m *cores.Manager) {
 	}
 }
 
+// tunnelHeld says that the tunnel is on, or that its guard still holds the
+// host closed: putting the helper in again would end both.
+func tunnelHeld(st helper.Status) bool {
+	return st.Blocked || st.Running && st.Mode == helper.ModeTUN
+}
+
 // printHelperInstall says how the tunnel gets the core that runs next.
 func printHelperInstall(m *cores.Manager) {
+	if st, err := app.Status(); err == nil && tunnelHeld(st) {
+		fmt.Println("the tunnel is on, and installing the helper would end it: turn it off first")
+	}
 	run, quoted := "sudo flintctl", func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 	if runtime.GOOS == "windows" {
 		run, quoted = "as administrator: flintctl", func(s string) string { return `"` + s + `"` }

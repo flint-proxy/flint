@@ -184,14 +184,15 @@ concord_env() {
 
 beside() {
 	[ $# -ge 1 ] || { echo "usage: $0 beside SOURCE [PROFILE]" >&2; exit 2; }
-	local source=$1 profile=${2:-release} dir
+	local source=$1 profile=${2:-release} dir ext=''
 	dir=$profile
+	[ "$(go env GOHOSTOS)" != windows ] || ext=.exe
 	[ "$profile" = dev ] && dir=debug
 	(
 		cd "$source"
 		concord_env dev "${CHANNEL:-}" "v$(concord_version <Cargo.toml)-$(git rev-parse --short=8 HEAD)-local"
 		cargo build --locked --profile "$profile" -p concord-flint
-		cp "${CARGO_TARGET_DIR:-target}/$dir/concord-flint" "$root/flint-core-concord"
+		cp "${CARGO_TARGET_DIR:-target}/$dir/concord-flint$ext" "$root/flint-core-concord$ext"
 	)
 }
 
