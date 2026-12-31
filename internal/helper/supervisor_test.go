@@ -1304,39 +1304,35 @@ func TestAHelperStartedAnewKeepsSharedDevicesClosed(t *testing.T) {
 	if err := s.do(shared("first", 1)); err != nil {
 		t.Fatal(err)
 	}
+	// The rules of a new hotspot are refused: the file names both networks, as
+	// either set of rules may be in place when the helper dies.
+	f.set(shareTarget("bridge105", "192.168.3.0/24"))
+	g.mu.Lock()
+	g.engageErr = errors.New("busy")
+	g.mu.Unlock()
+	s.Reassert()
+	if held, ok := s.loadShareHeld(); !ok || len(held) != 2 {
+		t.Fatalf("the file holds %v", held)
+	}
 	next := &Supervisor{Guard: g, HomeDir: s.HomeDir, DetectShared: f.find, Captured: s.Captured, TunName: s.TunName}
 	next.Init()
-	if st := next.Status(); !st.Blocked || len(st.ShareTargets) != 1 {
+	if st := next.Status(); !st.Blocked || len(st.ShareTargets) != 2 {
 		t.Fatalf("got %+v", st)
 	}
-	// The rules in place stay until a search says what is shared, and are
-	// loaded anew then, again and again until that works.
-	engaged := len(g.view().log)
+	// Refused at the start, the rules are loaded as soon as that works, also
+	// when the search does not.
+	g.mu.Lock()
+	g.engageErr = nil
+	g.mu.Unlock()
 	f.mu.Lock()
 	f.err = errors.New("nmcli did not answer")
 	f.mu.Unlock()
 	next.Reassert()
-	if n := len(g.view().log); n != engaged {
-		t.Fatalf("the rules were replaced without knowing: %v", g.view().log)
-	}
-	f.mu.Lock()
-	f.err = nil
-	f.mu.Unlock()
-	g.mu.Lock()
-	g.engageErr = errors.New("busy")
-	g.mu.Unlock()
-	next.Reassert()
-	g.mu.Lock()
-	g.engageErr = nil
-	g.mu.Unlock()
-	for range 2 {
-		next.Reassert()
-	}
-	if n := len(g.view().log); n != engaged+1 {
-		t.Fatalf("not loaded anew once: %v", g.view().log)
+	if v := g.view(); v.opts.TUN != "" || !v.opts.Full || len(v.opts.Targets) != 2 {
+		t.Fatalf("got %+v", v.opts)
 	}
 	next.Leave()
-	if v := g.view(); !v.opts.Full || !v.opts.Share || len(v.opts.Targets) != 1 {
+	if v := g.view(); !v.opts.Full || !v.opts.Share || len(v.opts.Targets) != 2 {
 		t.Fatalf("got %+v", v.opts)
 	}
 	// Turned off, nothing is held for later.

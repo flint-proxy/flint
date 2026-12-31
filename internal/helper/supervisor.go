@@ -111,9 +111,8 @@ type Supervisor struct {
 	// engaged counts the engages for what runs: a search begun before the
 	// last one says nothing about it.
 	engaged int
-	// inherited: the rules in place are of a helper that died, and may hold
-	// more or less than its file says. They are loaded anew once a search says
-	// what is shared, not before: a stale list must not replace them.
+	// inherited: the rules in place are of a helper that died, and could not
+	// be loaded anew yet.
 	inherited bool
 	// shareTried is when the guard was last asked to share.
 	shareTried time.Time
@@ -196,7 +195,13 @@ func (s *Supervisor) Init() {
 				// The shared devices stay closed with the host.
 				s.last.Share, s.lastTargets = true, targets
 				s.status.Share, s.status.ShareTargets = true, shareLabels(targets)
-				s.inherited = true
+				// Loaded anew: this guard then knows what it holds, and the
+				// device of the dead core is let through no more. The file
+				// holds no less than the rules did.
+				if err := s.Guard.Engage(s.blockedOptions()); err != nil {
+					log.Printf("guard: %v", err)
+					s.inherited = true
+				}
 			}
 		} else {
 			s.release()
@@ -519,13 +524,24 @@ func (s *Supervisor) engage(req Request) {
 		targets = s.knownTargets(found, detectErr)
 	}
 	opts := GuardOptions{TUN: tun, CoreGID: s.CoreGID, Full: req.Protect, Share: req.Share, Targets: targets}
+	if req.Share {
+		s.keepShareHeld(mergeTargets(targets, s.lastTargets))
+	}
+	before := s.lastTargets
 	failed := s.engageGuard(req, opts)
 	s.lastTargets, s.shareTried = targets, time.Now()
 	s.engaged++
 	if failed == nil {
 		s.inherited = false
+		if req.Share {
+			s.keepShareHeld(targets)
+		} else {
+			s.dropShareHeld()
+		}
+	} else {
+		// The rules of before may still be in place.
+		s.lastTargets = mergeTargets(targets, before)
 	}
-	s.keepShareHeld(req.Share)
 	s.status.ShareTargets, s.status.shareErr = nil, nil
 	if req.Share {
 		s.status.ShareTargets = shareLabels(targets)
@@ -546,8 +562,13 @@ func (s *Supervisor) knownTargets(found []ShareTarget, err error) []ShareTarget 
 		return sortTargets(found)
 	}
 	log.Printf("share: the shared interfaces could not be read: %v", err)
-	all := append([]ShareTarget(nil), found...)
-	for _, was := range s.lastTargets {
+	return mergeTargets(found, s.lastTargets)
+}
+
+// mergeTargets is now, and those of before on other interfaces.
+func mergeTargets(now, before []ShareTarget) []ShareTarget {
+	all := append([]ShareTarget(nil), now...)
+	for _, was := range before {
 		if !slices.ContainsFunc(all, func(t ShareTarget) bool { return t.Interface == was.Interface }) {
 			all = append(all, was)
 		}
@@ -573,15 +594,15 @@ func (s *Supervisor) disarmShare() {
 }
 
 // shareHeldPath keeps the shared interfaces the guard holds, so that a helper
-// started after one that died keeps them closed too.
+// started after one that died keeps them closed too. It is written before the
+// rules, with what they held and what they will hold: whenever the helper
+// dies, it names no less than the rules.
 func (s *Supervisor) shareHeldPath() string { return filepath.Join(s.HomeDir, "share-held.json") }
 
-func (s *Supervisor) keepShareHeld(share bool) {
-	if !share {
-		_ = os.Remove(s.shareHeldPath())
-		return
-	}
-	data, err := json.Marshal(s.lastTargets)
+func (s *Supervisor) dropShareHeld() { _ = os.Remove(s.shareHeldPath()) }
+
+func (s *Supervisor) keepShareHeld(targets []ShareTarget) {
+	data, err := json.Marshal(targets)
 	if err == nil {
 		err = writePrivateFile(s.shareHeldPath(), data)
 	}
@@ -673,7 +694,7 @@ func (s *Supervisor) release() {
 		log.Printf("guard: %v", err)
 	}
 	s.lastTargets, s.inherited = nil, false
-	s.keepShareHeld(false)
+	s.dropShareHeld()
 }
 
 // start launches the core: with the rights to make the tunnel device, or as
@@ -1123,7 +1144,7 @@ func (s *Supervisor) Reassert() {
 		return
 	}
 	targets := s.knownTargets(found, detectErr)
-	missing := s.status.Guard == "" || (hasPresent && !present.Present()) || s.inherited && detectErr == nil
+	missing := s.status.Guard == "" || (hasPresent && !present.Present()) || s.inherited
 	again := s.status.shareErr != nil && time.Since(s.shareTried) >= shareRetry
 	if !missing && !again && sameTargets(targets, s.lastTargets) {
 		if s.status.shareErr == nil {
@@ -1136,6 +1157,7 @@ func (s *Supervisor) Reassert() {
 	if s.status.Running {
 		tun = s.TunName()
 	}
+	s.keepShareHeld(mergeTargets(targets, s.lastTargets))
 	full := s.status.Guard == GuardFull || (s.status.Guard == "" && s.last.Protect)
 	if err := s.Guard.Engage(GuardOptions{TUN: tun, CoreGID: s.CoreGID, Full: full, Share: true, Targets: targets}); err != nil {
 		log.Printf("guard: the rules for the shared interfaces could not be loaded: %v", err)
@@ -1144,7 +1166,7 @@ func (s *Supervisor) Reassert() {
 	}
 	log.Printf("share: the guard is engaged for %d shared interfaces", len(targets))
 	s.lastTargets, s.inherited = targets, false
-	s.keepShareHeld(true)
+	s.keepShareHeld(targets)
 	s.status.ShareTargets = shareLabels(targets)
 	if s.status.Guard == "" {
 		s.status.Guard = GuardIPv6
