@@ -168,6 +168,15 @@ func (s *shareSaved) empty() bool {
 
 func sharePath() string { return filepath.Join(StateDir(), "share-windows.json") }
 
+// ShareLeft is the file with what sharing changed and could not put back yet,
+// as on an adapter that is unplugged; "" when there is none.
+func ShareLeft() string {
+	if _, err := os.Stat(sharePath()); err != nil {
+		return ""
+	}
+	return sharePath()
+}
+
 // loadShare reads the file; a missing one is nothing saved. One that cannot
 // be read is an error and stays where it is: what it holds is still to be
 // put back, by hand if need be.

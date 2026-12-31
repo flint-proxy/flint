@@ -441,12 +441,17 @@ func setShareRules(ifaces []string) error {
 		return err
 	}
 	have, poisoned := parseShareRules(out)
-	batch := shareRuleBatch(have, ifaces, poisoned)
-	if batch == "" {
-		return nil
+	if batch := shareRuleBatch(have, ifaces, poisoned); batch != "" {
+		if _, err := ip(batch, "-4", "-batch", "-"); err != nil {
+			return err
+		}
 	}
-	_, err = ip(batch, "-4", "-batch", "-")
-	return err
+	for _, iface := range ifaces {
+		if poisoned[iface] && !slices.Contains(have, iface) {
+			return fmt.Errorf("another rule for %s is at priority %d", iface, LinuxShareRuleIndex)
+		}
+	}
+	return nil
 }
 
 // shareRuleIfaces picks from `ip -4 -N -j rule show` the interfaces the
@@ -521,7 +526,8 @@ func shareRuleIif(rule map[string]json.RawMessage) (iif string, ok bool) {
 // shareRuleBatch is the `ip -batch` script that turns the rules for have into
 // the rules for want: each rule is removed by its whole shape, never by its
 // priority alone, and poisoned interfaces sharing (priority, iif, table) with a
-// foreign rule are left untouched.
+// foreign rule are left untouched: a rule added there could not be told from
+// the foreign one when it is time to remove it.
 func shareRuleBatch(have, want []string, poisoned map[string]bool) string {
 	wanted, had := map[string]bool{}, map[string]bool{}
 	for _, iface := range want {
@@ -536,7 +542,7 @@ func shareRuleBatch(have, want []string, poisoned map[string]bool) string {
 	}
 	added := map[string]bool{}
 	for _, iface := range want {
-		if had[iface] || added[iface] {
+		if had[iface] || added[iface] || poisoned[iface] {
 			continue
 		}
 		added[iface] = true

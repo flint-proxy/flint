@@ -34,13 +34,16 @@ func detectShared() ([]ShareTarget, error) {
 	}
 	var nat *natSharing
 	var out []ShareTarget
+	// One that cannot be read does not hide the others.
+	var unread []error
 	for _, iface := range interfaces {
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 || !strings.HasPrefix(iface.Name, "bridge") {
 			continue
 		}
 		addrs, err := iface.Addrs()
 		if err != nil {
-			return nil, fmt.Errorf("the addresses of %s: %w", iface.Name, err)
+			unread = append(unread, fmt.Errorf("the addresses of %s: %w", iface.Name, err))
+			continue
 		}
 		prefix, ok := firstIPv4(addrs, true)
 		if !ok {
@@ -48,7 +51,8 @@ func detectShared() ([]ShareTarget, error) {
 		}
 		text, err := run("/sbin/ifconfig", iface.Name)
 		if err != nil {
-			return nil, fmt.Errorf("reading the members of %s: %w", iface.Name, err)
+			unread = append(unread, fmt.Errorf("reading the members of %s: %w", iface.Name, err))
+			continue
 		}
 		members := parseBridgeMembers(text)
 		if !contains(members, wifiShared) {
@@ -56,7 +60,9 @@ func detectShared() ([]ShareTarget, error) {
 			if nat == nil {
 				var err error
 				if nat, err = readNAT(natPlist); err != nil {
-					return nil, err
+					unread = append(unread, err)
+					nat = nil
+					continue
 				}
 			}
 			if !nat.shares(members) {
@@ -65,7 +71,7 @@ func detectShared() ([]ShareTarget, error) {
 		}
 		out = append(out, ShareTarget{Interface: iface.Name, Prefix: prefix, Index: iface.Index})
 	}
-	return sortTargets(out), nil
+	return sortTargets(out), errors.Join(unread...)
 }
 
 // parseBridgeMembers reads the members of a bridge from what ifconfig says

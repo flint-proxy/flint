@@ -192,6 +192,10 @@ func (s *Supervisor) Init() {
 				// The shared devices stay closed with the host.
 				s.last.Share, s.lastTargets = true, targets
 				s.status.Share, s.status.ShareTargets = true, shareLabels(targets)
+				// Loaded anew, so that this guard knows what it holds.
+				if err := s.Guard.Engage(s.blockedOptions()); err != nil {
+					log.Printf("guard: %v", err)
+				}
 			}
 		} else {
 			s.release()

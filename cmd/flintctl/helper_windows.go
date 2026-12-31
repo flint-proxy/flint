@@ -76,10 +76,14 @@ func cmdHelper(args []string) error {
 		}
 		// Also when the service is already gone: a file that was held the
 		// last time is removed now.
+		left := helper.ShareLeft()
 		for _, path := range []string{helperDir(), helper.BaseDir()} {
-			if err := os.RemoveAll(path); err != nil {
+			if err := removeAllBut(path, left); err != nil {
 				return err
 			}
+		}
+		if left != "" {
+			fmt.Fprintln(os.Stderr, "some sharing could not be put back, as when its adapter is unplugged; a helper installed again does it from", left)
 		}
 		fmt.Println("the helper is removed")
 		return nil
@@ -179,6 +183,27 @@ func cmdHelper(args []string) error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+}
+
+// removeAllBut removes path with all in it, but for the file keep and the
+// folders it is in.
+func removeAllBut(path, keep string) error {
+	if rel, err := filepath.Rel(path, keep); keep == "" || err != nil || !filepath.IsLocal(rel) {
+		return os.RemoveAll(path)
+	}
+	if path == keep {
+		return nil
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := removeAllBut(filepath.Join(path, e.Name()), keep); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // stopService stops the service and waits for it, so that its files can be replaced.
