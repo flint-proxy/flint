@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 
@@ -56,7 +57,7 @@ func cmdStatus(_ *store.Store, _ []string) error {
 	}
 	fmt.Println(text)
 	if c := status.Core; c != nil && c.Line != "" {
-		fmt.Printf("core: mihomo %s\n", c.Mihomo)
+		fmt.Printf("core: %s %s\n", cmp.Or(coreNames[c.Line], c.Line), c.Mihomo)
 	}
 	return nil
 }

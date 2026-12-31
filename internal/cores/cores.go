@@ -1,13 +1,16 @@
-// Package cores keeps the core that runs up to date apart from the app.
+// Package cores lets the person choose the core and keeps it up to date apart
+// from the app.
 //
-// The app carries one core, the mihomo go.mod pins. Newer builds of it come
-// from core releases, which are apart from the app's: tag core-API.SERIAL of this
+// The app carries one core, the mihomo go.mod pins (compat). Newer builds of
+// it and the other line, Concord, come from core releases, which are apart
+// from the app's: tag core-API.SERIAL of this
 // repository, one gzipped file for each line and system, listed in the
 // release's signed SHA256SUMS. API names the frames and the config the app
 // and a core speak, so the app takes any core of its own API; SERIAL grows
 // with each change of the cores, and the app takes none older than the one
 // it was built with, so that nothing signed long ago can be put back. A copy
-// built by hand follows no release and runs the built-in core.
+// built by hand follows no release: it runs the built-in core, or one put
+// beside it as BesideName says.
 //
 // A downloaded core lives in <data>/cores/<api>.<serial>/<line>/: the gzipped
 // file as the release has it with the signed sums beside it (what the
@@ -23,6 +26,7 @@ import (
 	"context"
 	"crypto/sha256"
 	_ "embed"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -41,17 +45,24 @@ import (
 	"sync"
 	"time"
 
+	"github.com/oviron/flint/internal/build"
 	"github.com/oviron/flint/internal/say"
 	"github.com/oviron/flint/internal/update"
 )
 
-// Compat is the one line of cores there is: mihomo with Flint's fixes. The name
-// is from when upstream mihomo and a third build were lines beside it, and is
-// what the file names, the settings and the apps before 0.7 know it by.
-const Compat = "compat"
+const (
+	// Compat is mihomo with Flint's fixes. The name is from when upstream
+	// mihomo and a third build were lines beside it, and is what the file
+	// names, the settings and the released apps know it by.
+	Compat = "compat"
+	// Concord is a core of its own, written in Rust, that reads the same
+	// configs: bins/flint of oviron/concord, at the revision
+	// lines/concord.json names.
+	Concord = "concord"
+)
 
 // allLines are the lines, the built-in one first.
-var allLines = []string{Compat}
+var allLines = []string{Compat, Concord}
 
 // BuiltIn is the line the app carries.
 const BuiltIn = Compat
@@ -67,12 +78,13 @@ type Line struct {
 	ID string `json:"id"`
 	// BuiltIn: the app carries it; it needs no download.
 	BuiltIn bool `json:"builtIn,omitempty"`
-	// Downloaded, of the built-in line: a newer build of it is here and
-	// runs in place of the one the app carries.
+	// Downloaded: a build of it is here that was downloaded. Of the built-in
+	// line it is a newer one and runs in place of the one the app carries.
 	Downloaded bool `json:"downloaded,omitempty"`
-	// Mihomo is the version of mihomo it links.
+	// Mihomo is the version of the core: of the mihomo it links or of
+	// Concord. The name is what the released apps and cores write.
 	Mihomo string `json:"mihomo"`
-	// Update is the mihomo of a newer build that can be downloaded.
+	// Update is the version of a newer build that can be downloaded.
 	Update string `json:"update,omitempty"`
 	// State is "ready", "absent" (not downloaded) or "downloading".
 	State string `json:"state"`
@@ -127,9 +139,11 @@ type Manager struct {
 	// says otherwise.
 	own *Release
 
-	once    sync.Once
-	mu      sync.Mutex
-	builtIn string // mihomo version of the built-in core, once known
+	once sync.Once
+	mu   sync.Mutex
+	// carried are the versions of the cores in the app's folder, the
+	// built-in one and in a copy built by hand those beside it, once known.
+	carried map[string]string
 	// choices counts the choices made, so that a download that ends late
 	// does not undo a newer one.
 	choices     int
@@ -167,6 +181,7 @@ func (m *Manager) setup() {
 	m.goos = cmp.Or(m.goos, runtime.GOOS)
 	m.goarch = cmp.Or(m.goarch, runtime.GOARCH)
 	if m.downloading == nil {
+		m.carried = map[string]string{}
 		m.downloading = map[string]*Line{}
 		m.errs = map[string]string{}
 		m.hashes = map[string]fileHash{}
@@ -225,14 +240,57 @@ func (m *Manager) clean() {
 	}
 }
 
-// ReadBuiltIn asks the built-in core which mihomo it links, for State.
+// ReadBuiltIn asks the cores in the app's folder for their versions, for
+// State.
 func (m *Manager) ReadBuiltIn() {
-	if info, err := Run(m.BuiltInPath); err == nil {
-		m.mu.Lock()
-		m.builtIn = info.Mihomo
-		m.mu.Unlock()
-		m.changed()
+	m.init()
+	for _, line := range Lines() {
+		path := m.beside(line)
+		if line == BuiltIn {
+			path = m.BuiltInPath
+		}
+		if path == "" {
+			continue
+		}
+		if info, err := Run(path); err == nil {
+			m.mu.Lock()
+			m.carried[line] = info.Mihomo
+			m.mu.Unlock()
+			m.changed()
+		}
 	}
+}
+
+// BesideName is the file a copy built by hand may carry a line in, beside its
+// built-in core.
+func BesideName(line, goos string) string {
+	name := "flint-core-" + line
+	if goos == "windows" {
+		name += ".exe"
+	}
+	return name
+}
+
+// Beside is the core of a line beside the program at self, "" when there is
+// none or this copy is a release: a release runs no core but the built-in one
+// that its signature does not cover.
+func Beside(self, line string) string {
+	return besideIn(filepath.Dir(self), line, runtime.GOOS, build.Released())
+}
+
+func besideIn(dir, line, goos string, release bool) string {
+	if release || line == BuiltIn || !known(line) {
+		return ""
+	}
+	path := filepath.Join(dir, BesideName(line, goos))
+	if _, err := os.Stat(path); err != nil {
+		return ""
+	}
+	return path
+}
+
+func (m *Manager) beside(line string) string {
+	return besideIn(filepath.Dir(m.BuiltInPath), line, m.goos, m.Release)
 }
 
 // Selected is the line the person chose. It is read from the file each
@@ -278,13 +336,18 @@ func (m *Manager) State() State {
 		line := Line{ID: id, BuiltIn: id == BuiltIn, State: "absent", Error: m.errs[id]}
 		dir := m.dirLocked(id)
 		switch {
+		case m.beside(id) != "":
+			line.State, line.Mihomo = "ready", m.carried[id]
+			if id == selected {
+				s.Active = id
+			}
 		case dir != "":
-			line.State, line.Mihomo, line.Downloaded = "ready", readInfo(dir).Mihomo, id == BuiltIn
+			line.State, line.Mihomo, line.Downloaded = "ready", readInfo(dir).Mihomo, true
 			if id == selected {
 				s.Active = id
 			}
 		case id == BuiltIn:
-			line.State, line.Mihomo = "ready", m.builtIn
+			line.State, line.Mihomo = "ready", m.carried[id]
 		}
 		if o := m.offered; o != nil && o.id.Serial > m.serialLocked(id) {
 			switch offered := o.lines[id].mihomo; {
@@ -348,14 +411,37 @@ func (m *Manager) serialLocked(line string) int {
 
 // whole says a folder has the program and its archive: the folder is put in
 // place whole, and a program left without its archive, as Windows may leave
-// a file in use, is not a core to run.
+// a file in use, is not a core to run. Nor is one of another size than its
+// archive says at its end, which a disk that filled up or lost power leaves:
+// it counts as missing, so the built-in core runs and a download puts it right.
 func whole(dir, goos string) bool {
-	for _, name := range []string{programName(goos), gzName} {
-		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
-			return false
-		}
+	program, err := os.Stat(filepath.Join(dir, programName(goos)))
+	if err != nil {
+		return false
 	}
-	return true
+	packed, err := os.Open(filepath.Join(dir, gzName))
+	if err != nil {
+		return false
+	}
+	defer packed.Close()
+	var size [4]byte
+	if _, err := packed.Seek(-int64(len(size)), io.SeekEnd); err != nil {
+		return false
+	}
+	if _, err := io.ReadFull(packed, size[:]); err != nil {
+		return false
+	}
+	return program.Size() > 0 && uint32(program.Size()) == binary.LittleEndian.Uint32(size[:])
+}
+
+// writeSynced writes a file and waits for the disk to have it.
+func writeSynced(path string, b []byte, mode os.FileMode) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	return errors.Join(err, f.Sync(), f.Close())
 }
 
 // readInfo is what the core in a folder said of itself when it was kept.
@@ -388,7 +474,7 @@ func (m *Manager) busy(line string) bool {
 }
 
 func (m *Manager) ready(line string) bool {
-	return line == BuiltIn || m.dir(line) != ""
+	return line == BuiltIn || m.beside(line) != "" || m.dir(line) != ""
 }
 
 // Path is the core to run now: the newest build of the chosen line that is
@@ -398,7 +484,11 @@ func (m *Manager) Path() string {
 		return ""
 	}
 	m.init()
-	if dir := m.dir(m.Selected()); dir != "" {
+	selected := m.Selected()
+	if path := m.beside(selected); path != "" {
+		return path
+	}
+	if dir := m.dir(selected); dir != "" {
 		return filepath.Join(dir, programName(m.goos))
 	}
 	return m.BuiltInPath
@@ -406,7 +496,9 @@ func (m *Manager) Path() string {
 
 // HelperCore is the chosen core for the helper installer to check and
 // copy (flintctl helper install -core-dir DIR -core-line LINE): its folder
-// and its line; "" when the core the app carries runs. A download of the chosen
+// and its line; "" when the core the app carries runs, and only the line
+// when it is one beside a copy built by hand, which the installer finds beside
+// itself. A download of the chosen
 // core under way is waited for, up to two minutes, so that one prompt
 // installs the helper with it, as after an update of the app.
 func (m *Manager) HelperCore() (dir, line string) {
@@ -417,6 +509,9 @@ func (m *Manager) HelperCore() (dir, line string) {
 	selected := m.Selected()
 	for deadline := time.Now().Add(2 * time.Minute); m.busy(selected) && time.Now().Before(deadline); {
 		time.Sleep(250 * time.Millisecond)
+	}
+	if m.beside(selected) != "" {
+		return "", selected
 	}
 	if dir = m.dir(selected); dir == "" {
 		return "", ""
@@ -472,7 +567,7 @@ func (m *Manager) Select(ctx context.Context, line string) error {
 	if !known(line) {
 		return say.Errorf("there is no core %q", line)
 	}
-	if line != BuiltIn && !m.Release {
+	if !m.Release && !m.ready(line) {
 		return errHandBuilt
 	}
 	m.mu.Lock()
@@ -534,7 +629,7 @@ func (m *Manager) save(line string) error {
 // builds of the built-in line, so that the one the app carries runs again.
 func (m *Manager) Remove(line string) error {
 	m.init()
-	if !known(line) || (line == BuiltIn && m.dir(line) == "") {
+	if !known(line) || m.beside(line) != "" || (line == BuiltIn && m.dir(line) == "") {
 		return say.Errorf("there is no downloaded core %q", line)
 	}
 	if line != BuiltIn && m.Selected() == line {
@@ -802,7 +897,7 @@ func (m *Manager) download(ctx context.Context, line string, progress *Line) err
 	files := maps.Clone(o.files)
 	files[gzName] = packed
 	for name, b := range files {
-		if err := os.WriteFile(filepath.Join(tmp, name), b, 0o600); err != nil {
+		if err := writeSynced(filepath.Join(tmp, name), b, 0o600); err != nil {
 			return err
 		}
 	}
@@ -811,7 +906,7 @@ func (m *Manager) download(ctx context.Context, line string, progress *Line) err
 		return err
 	}
 	path := filepath.Join(tmp, programName(m.goos))
-	if err := os.WriteFile(path, program, 0o700); err != nil {
+	if err := writeSynced(path, program, 0o700); err != nil {
 		return err
 	}
 	// The program has to say it is the core the release names.

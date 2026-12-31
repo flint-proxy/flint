@@ -215,7 +215,7 @@ public class Flint.SettingsView : Object, Flint.Page {
         system_page.add (group ({ helper }));
 
         var license = action_row (L.t ("License"), "adw-external-link-symbolic", () => Ui.open_uri.begin (window, LICENSE));
-        license.subtitle = L.t ("GNU GPL-3.0, without warranty. Powered by mihomo (GPL-3.0).");
+        license.subtitle = L.t ("GNU GPL-3.0, without warranty. Powered by mihomo and Concord (GPL-3.0).");
         license.tooltip_text = L.t ("Source & License…");
         system_page.add (group ({ license, action_row (L.t ("About Flint"), "go-next-symbolic", about) }));
 
@@ -659,6 +659,7 @@ public class Flint.SettingsView : Object, Flint.Page {
         dialog.issue_url = SOURCE + "/issues";
         dialog.license_type = Gtk.License.GPL_3_0;
         dialog.add_legal_section ("mihomo", null, Gtk.License.GPL_3_0, null);
+        dialog.add_legal_section ("Concord", null, Gtk.License.GPL_3_0, null);
         dialog.present (window);
     }
 }

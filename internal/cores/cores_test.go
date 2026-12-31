@@ -21,18 +21,55 @@ import (
 	"github.com/oviron/flint/internal/update"
 )
 
-// secondLine stands beside the built-in line, as other lines once did.
-const secondLine = "second"
-
-func TestMain(m *testing.M) {
-	allLines = append(allLines, secondLine)
-	os.Exit(m.Run())
-}
-
 func TestReleaseFile(t *testing.T) {
 	own := Own()
-	if v := own.Mihomo[Compat]; own.API < 1 || len(own.Mihomo) != 1 || !strings.Contains(v, "-flint.") {
-		t.Fatalf("release.json = %+v, want one flint release of mihomo", own)
+	if v := own.Mihomo[Compat]; own.API < 1 || len(own.Mihomo) != len(Lines()) || !strings.Contains(v, "-flint.") {
+		t.Fatalf("release.json = %+v, want a flint release of mihomo and Concord", own)
+	}
+	// The version of Concord names the revision it is built from: two builds
+	// that differ do not look the same.
+	b, err := os.ReadFile("lines/concord.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pin struct{ Repository, Revision, Version string }
+	if err := json.Unmarshal(b, &pin); err != nil || len(pin.Revision) != 40 {
+		t.Fatalf("concord.json = %+v, %v", pin, err)
+	}
+	if want := "v" + pin.Version + "-" + pin.Revision[:8]; own.label(Concord, want) != own.Mihomo[Concord] {
+		t.Fatalf("release.json says Concord is %q, concord.json %q: run scripts/cores.sh tidy", own.Mihomo[Concord], want)
+	}
+}
+
+// A copy built by hand runs a core put beside it; a release never does.
+func TestCoreBesideTheApp(t *testing.T) {
+	m := newManager(t, newServer(t))
+	m.BuiltInPath = filepath.Join(t.TempDir(), "flint-core")
+	path := filepath.Join(filepath.Dir(m.BuiltInPath), BesideName(Concord, m.goos))
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if m.beside(Concord) != "" || lineIn(m, Concord).State != "absent" {
+		t.Fatal("a release runs an unsigned core beside it")
+	}
+	m.Release = false
+	if err := m.Select(t.Context(), Concord); err != nil {
+		t.Fatal(err)
+	}
+	if m.Path() != path || m.State().Active != Concord {
+		t.Fatalf("Path = %s, State = %+v", m.Path(), m.State())
+	}
+	if dir, line := m.HelperCore(); dir != "" || line != Concord {
+		t.Fatalf("HelperCore = %q, %q", dir, line)
+	}
+	if m.Remove(Concord) == nil {
+		t.Fatal("a core that was not downloaded was removed")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if m.Path() != m.BuiltInPath || m.State().Active != Compat {
+		t.Fatal("the core that is gone is still the one to run")
 	}
 }
 
@@ -63,16 +100,16 @@ func TestNames(t *testing.T) {
 		}
 	}
 	id := ID{API: 1, Serial: 4}
-	name := Asset(id, secondLine, "v1.19.36-full.2", "darwin", "arm64")
-	if name != "Flint-core-1.4-second-v1.19.36-full.2-macos-arm64.gz" {
+	name := Asset(id, Concord, "v1.19.36-full.2", "darwin", "arm64")
+	if name != "Flint-core-1.4-concord-v1.19.36-full.2-macos-arm64.gz" {
 		t.Fatalf("Asset = %s", name)
 	}
 	sums := []byte("aa  Flint-1.2.3-core-full-macos-arm64.gz\nbb  " + name + "\n")
-	f, err := findFile(sums, secondLine, "darwin", "arm64")
+	f, err := findFile(sums, Concord, "darwin", "arm64")
 	if err != nil || f.id != id || f.mihomo != "v1.19.36-full.2" || f.name != name {
 		t.Fatalf("findFile = %+v, %v", f, err)
 	}
-	for _, c := range [][3]string{{Compat, "darwin", "arm64"}, {secondLine, "linux", "arm64"}} {
+	for _, c := range [][3]string{{Compat, "darwin", "arm64"}, {Concord, "linux", "arm64"}} {
 		if f, err := findFile(sums, c[0], c[1], c[2]); err == nil {
 			t.Errorf("findFile(%v) = %+v", c, f)
 		}
@@ -80,11 +117,11 @@ func TestNames(t *testing.T) {
 }
 
 func TestLabel(t *testing.T) {
-	r := Release{Mihomo: map[string]string{Compat: "v1.19.36-compat.2-r5", secondLine: "v1.19.36-full.2"}}
+	r := Release{Mihomo: map[string]string{Compat: "v1.19.36-compat.2-r5", Concord: "v1.19.36-full.2"}}
 	for _, c := range [][3]string{
 		{Compat, "v1.19.36-compat.2", "v1.19.36-compat.2-r5"},
 		{Compat, "v1.19.36-compat.20", "v1.19.36-compat.20"},
-		{secondLine, "v1.19.36-full.2", "v1.19.36-full.2"},
+		{Concord, "v1.19.36-full.2", "v1.19.36-full.2"},
 	} {
 		if got := r.label(c[0], c[1]); got != c[2] {
 			t.Errorf("label(%s, %s) = %s, want %s", c[0], c[1], got, c[2])
@@ -206,7 +243,7 @@ func newManager(t *testing.T, s *testServer) *Manager {
 	if err := os.WriteFile(builtIn, []byte(script(core(ID{1, 3}, Compat, "v3-compat.1"))), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	own := Release{ID: ID{1, 3}, Mihomo: map[string]string{Compat: "v3-compat.1", secondLine: "v3-second.1"}}
+	own := Release{ID: ID{1, 3}, Mihomo: map[string]string{Compat: "v3-compat.1", Concord: "v3-second.1"}}
 	m := &Manager{Dir: filepath.Join(dir, "cores"), Version: "1.2.3", Release: true, BuiltInPath: builtIn,
 		own: &own, api: s.url, keys: s.keys}
 	m.ReadBuiltIn()
@@ -296,22 +333,22 @@ func TestSelectAndUpdateOfTheApp(t *testing.T) {
 	s := newServer(t)
 	m := newManager(t, s)
 	ctx := context.Background()
-	s.add(t, ID{1, 4}, true, core(ID{1, 4}, Compat, "v4-compat.1"), core(ID{1, 4}, secondLine, "v4-second.1"))
-	if err := m.Select(ctx, secondLine); err != nil {
+	s.add(t, ID{1, 4}, true, core(ID{1, 4}, Compat, "v4-compat.1"), core(ID{1, 4}, Concord, "v4-second.1"))
+	if err := m.Select(ctx, Concord); err != nil {
 		t.Fatal(err)
 	}
-	if st := m.State(); st.Selected != secondLine || st.Active != secondLine || !strings.HasPrefix(m.Path(), m.Dir) || m.Expected() == "" {
+	if st := m.State(); st.Selected != Concord || st.Active != Concord || !strings.HasPrefix(m.Path(), m.Dir) || m.Expected() == "" {
 		t.Fatalf("State = %+v", st)
 	}
-	if m.Remove(secondLine) == nil {
+	if m.Remove(Concord) == nil {
 		t.Fatal("the chosen core was removed")
 	}
 	// A release that did not change the line is no update of it.
-	s.add(t, ID{1, 5}, true, core(ID{1, 5}, secondLine, "v4-second.1"), core(ID{1, 5}, Compat, "v5-compat.1"))
+	s.add(t, ID{1, 5}, true, core(ID{1, 5}, Concord, "v4-second.1"), core(ID{1, 5}, Compat, "v5-compat.1"))
 	if err := m.Check(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if l := lineIn(m, secondLine); l.Update != "" {
+	if l := lineIn(m, Concord); l.Update != "" {
 		t.Fatalf("line = %+v", l)
 	}
 	// The next version of the app keeps a core that is not older than it.
@@ -323,11 +360,40 @@ func TestSelectAndUpdateOfTheApp(t *testing.T) {
 		n.clean()
 		return n
 	}
-	if n := later(ID{1, 4}); !n.ready(secondLine) || n.Selected() != secondLine {
+	if n := later(ID{1, 4}); !n.ready(Concord) || n.Selected() != Concord {
 		t.Fatal("a core that fits was dropped")
 	}
-	if n := later(ID{1, 5}); n.ready(secondLine) || n.Path() != n.BuiltInPath {
+	if n := later(ID{1, 5}); n.ready(Concord) || n.Path() != n.BuiltInPath {
 		t.Fatal("a core older than the app runs")
+	}
+}
+
+// A program cut short, as a full disk or lost power leaves it, does not run;
+// the built-in core does, and a download puts the chosen one right.
+func TestADamagedCoreIsDownloadedAgain(t *testing.T) {
+	s := newServer(t)
+	m, ctx := newManager(t, s), context.Background()
+	s.add(t, ID{1, 4}, true, core(ID{1, 4}, Compat, "v4-compat.1"), core(ID{1, 4}, Concord, "v4-second.1"))
+	if err := m.Select(ctx, Concord); err != nil {
+		t.Fatal(err)
+	}
+	path := m.Path()
+	for _, size := range []int64{0, 5} {
+		if err := os.Truncate(path, size); err != nil {
+			t.Fatal(err)
+		}
+		if m.Path() != m.BuiltInPath {
+			t.Fatalf("a core of %d bytes runs", size)
+		}
+		if err := m.Download(ctx, Concord); err != nil {
+			t.Fatal(err)
+		}
+		if m.Path() != path {
+			t.Fatalf("Path = %s after the download", m.Path())
+		}
+		if _, err := Run(path); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -375,12 +441,12 @@ func TestDownloadRefuses(t *testing.T) {
 		line    string
 		wantErr string
 	}{
-		"unsigned":     {info: core(id, secondLine, "v4"), wantErr: "no second core"},
-		"other serial": {sign: true, info: core(ID{1, 5}, secondLine, "v4"), wantErr: "not second 1.4"},
-		"other API":    {sign: true, info: core(ID{2, 4}, secondLine, "v4"), wantErr: "not second 1.4"},
-		"tampered":     {sign: true, info: core(id, secondLine, "v4"), tamper: true, wantErr: "not the one the release signed"},
-		"hand-built":   {sign: true, info: core(id, secondLine, "v4"), hand: true, wantErr: "built by hand"},
-		"unknown line": {sign: true, info: core(id, secondLine, "v4"), line: "nope", wantErr: "no core"},
+		"unsigned":     {info: core(id, Concord, "v4"), wantErr: "no concord core"},
+		"other serial": {sign: true, info: core(ID{1, 5}, Concord, "v4"), wantErr: "not concord 1.4"},
+		"other API":    {sign: true, info: core(ID{2, 4}, Concord, "v4"), wantErr: "not concord 1.4"},
+		"tampered":     {sign: true, info: core(id, Concord, "v4"), tamper: true, wantErr: "not the one the release signed"},
+		"hand-built":   {sign: true, info: core(id, Concord, "v4"), hand: true, wantErr: "built by hand"},
+		"unknown line": {sign: true, info: core(id, Concord, "v4"), line: "nope", wantErr: "no core"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newServer(t)
@@ -396,7 +462,7 @@ func TestDownloadRefuses(t *testing.T) {
 			m.Release = !c.hand
 			line := c.line
 			if line == "" {
-				line = secondLine
+				line = Concord
 			}
 			err := m.Select(context.Background(), line)
 			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
@@ -411,7 +477,7 @@ func TestDownloadRefuses(t *testing.T) {
 
 func TestVerify(t *testing.T) {
 	s := newServer(t)
-	s.add(t, ID{1, 4}, true, core(ID{1, 4}, secondLine, "v4"))
+	s.add(t, ID{1, 4}, true, core(ID{1, 4}, Concord, "v4"))
 	dir := t.TempDir()
 	for n, b := range s.files {
 		target := strings.TrimPrefix(n, "1.4/")
@@ -425,25 +491,25 @@ func TestVerify(t *testing.T) {
 		return err
 	}
 	for _, own := range []ID{{1, 4}, {1, 2}} {
-		if err := check(own, secondLine); err != nil {
+		if err := check(own, Concord); err != nil {
 			t.Fatalf("a signed core does not check for %v: %v", own, err)
 		}
 	}
-	if check(ID{1, 5}, secondLine) == nil {
+	if check(ID{1, 5}, Concord) == nil {
 		t.Fatal("a core older than the build checks")
 	}
-	if check(ID{2, 1}, secondLine) == nil {
+	if check(ID{2, 1}, Concord) == nil {
 		t.Fatal("a core of another API checks")
 	}
 	if check(ID{1, 4}, Compat) == nil {
 		t.Fatal("a core of another line checks")
 	}
 	os.WriteFile(filepath.Join(dir, pqSigName), []byte("\n"), 0o600)
-	if check(ID{1, 4}, secondLine) == nil {
+	if check(ID{1, 4}, Concord) == nil {
 		t.Fatal("a core with an empty ML-DSA-65 signature checks")
 	}
 	os.Remove(filepath.Join(dir, pqSigName))
-	if check(ID{1, 4}, secondLine) == nil {
+	if check(ID{1, 4}, Concord) == nil {
 		t.Fatal("a core without the ML-DSA-65 signature checks")
 	}
 }

@@ -9,7 +9,8 @@ lets an attacker do.
 
 Only the latest release is fixed. Problems of the core itself belong to
 [mihomo](https://github.com/MetaCubeX/mihomo) unless they come from the
-changes of [oviron/mihomo](https://github.com/oviron/mihomo).
+changes of [oviron/mihomo](https://github.com/oviron/mihomo), or to
+[Concord](https://github.com/oviron/concord) when that core is chosen.
 
 ## What runs with privileges
 
@@ -22,8 +23,8 @@ only that user and root. It does not take a config:
 it takes a server and rules, builds the core's config itself and runs the core
 it was installed with.
 
-That core is the built-in one, or a newer build of it the app downloaded
-(see [Core](README.md#core)). Such a build comes from a `core-*` release of
+That core is the built-in one, or one the app downloaded: a newer build of it,
+or Concord (see [Core](README.md#core)). A downloaded core comes from a `core-*` release of
 this repository, with `SHA256SUMS` signed by both the Ed25519 and the ML-DSA-65
 release keys, whose private halves only the signing jobs of the release
 workflows can read, on `v*` and `core-*` tags. The helper installer, running as

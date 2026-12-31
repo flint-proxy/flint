@@ -61,6 +61,9 @@ app: tools swift
 	rm -rf "$(APP_BUNDLE)"
 	mkdir -p "$(APP_BUNDLE)/Contents/MacOS" "$(APP_BUNDLE)/Contents/Resources"
 	cp flintctl flint-helper flint-core "$(APP_BUNDLE)/Contents/MacOS/"
+	# A Concord core built with `scripts/cores.sh beside` goes with a copy
+	# built by hand; a release downloads its own.
+	if [ "$(CHANNEL)" != release ] && [ -f flint-core-concord ]; then cp flint-core-concord "$(APP_BUNDLE)/Contents/MacOS/"; fi
 	# SwiftPM stamps the binary with the deployment target as its SDK, and the
 	# system then draws the app the old way. Put the SDK it was built with.
 	# Without that SDK the window comes out broken, so no version is an error.

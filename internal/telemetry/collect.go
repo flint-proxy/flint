@@ -52,7 +52,7 @@ func (r *Reporter) Collect() []Record {
 	return found
 }
 
-// exitSettle is how long after a Go crash of a process the app ran its
+// exitSettle is how long after a panic of a process the app ran its
 // crash file is read.
 var exitSettle = settle + time.Second
 
@@ -89,13 +89,12 @@ func (r *Reporter) readCrashFile(s Source) []Record {
 		return nil
 	}
 	r.updateMarks(func(m *marks) { m.Offsets[s.Path] = size })
-	crashes := ParseGoCrashes(string(data), start > from)
+	crashes := crashRecords(s.Process, string(data), start > from)
 	if len(crashes) > MaxPending {
 		crashes = crashes[len(crashes)-MaxPending:]
 	}
 	records := make([]Record, 0, len(crashes))
-	for i, c := range crashes {
-		rec := goRecord(s.Process, c)
+	for i, rec := range crashes {
 		// The file says nothing of when each crash happened, only when it
 		// was last written: by the last of them. The others may be from
 		// before consent and stay for the person to decide.
@@ -104,6 +103,24 @@ func (r *Reporter) readCrashFile(s Source) []Record {
 			rec.At = info.ModTime()
 		}
 		records = append(records, rec)
+	}
+	return records
+}
+
+// crashRecords finds the crashes in what a process wrote: of a program in Go,
+// or of the Concord core, which is in Rust. The file of the core holds both
+// when the person changed the core between them.
+func crashRecords(process, text string, cutAtStart bool) []Record {
+	var records []Record
+	for _, part := range splitRust(text) {
+		if part.rust {
+			records = append(records, rustRecord(process, part.text))
+			continue
+		}
+		for _, c := range ParseGoCrashes(part.text, cutAtStart) {
+			records = append(records, goRecord(process, c))
+		}
+		cutAtStart = false
 	}
 	return records
 }
@@ -119,7 +136,7 @@ func goRecord(process string, c GoCrash) Record {
 // Exited is told that a process the app ran ended by itself: the core of
 // the local port and the system proxy, or the window. output is the end of
 // what it wrote to stderr. A failure is kept as a crash, and counted in the
-// statistics. A Go crash is in the process's crash file, which is read
+// statistics. A panic is in the process's crash file, which is read
 // now; the window marks an error it did not handle with WindowCrashMark.
 func (r *Reporter) Exited(process string, state *os.ProcessState, output []byte) {
 	if !r.enabled() || state == nil {
@@ -130,15 +147,15 @@ func (r *Reporter) Exited(process string, state *os.ProcessState, output []byte)
 		return
 	}
 	text := strings.ReplaceAll(string(output), "\r\n", "\n")
-	if crashes := ParseGoCrashes(text, true); len(crashes) > 0 {
+	if crashes := crashRecords(process, text, true); len(crashes) > 0 {
 		r.Track("process_exit", map[string]any{"process": process, "reason": "panic"})
 		// The crash file has the whole report: read once it has settled.
 		// If it was not written, the end of stderr is the report.
-		fallback := goRecord(process, crashes[len(crashes)-1])
+		fallback := crashes[len(crashes)-1]
 		fallback.At = r.now()
 		time.AfterFunc(exitSettle, func() {
 			for _, rec := range r.Collect() {
-				if rec.Process == process && rec.Kind == "go" {
+				if rec.Process == process && rec.Kind == fallback.Kind {
 					return
 				}
 			}

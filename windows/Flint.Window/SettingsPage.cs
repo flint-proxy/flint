@@ -222,7 +222,7 @@ public sealed class SettingsPage : IPage
             catch (Exception) { }
         };
         Ui.Add(system, Group(Row(L.T("License"),
-            L.T("GNU GPL-3.0, without warranty. Powered by mihomo (GPL-3.0) and WireGuard WFP (MIT)."),
+            L.T("GNU GPL-3.0, without warranty. Powered by mihomo and Concord (GPL-3.0) and WireGuard WFP (MIT)."),
             licenseButton)), 14);
 
         AddTab("general", L.T("General"), general);
@@ -410,17 +410,18 @@ public sealed class SettingsPage : IPage
         coreNote = Ui.Text("", 12, null, Ui.Secondary, wrap: true);
         coreNoteRow = new Border { Padding = new Thickness(16, 12, 16, 12), Child = coreNote };
         coreGroup = Group(
-            StackedRow(L.T("Core"), L.T("The build of mihomo that runs. New builds come apart from Flint's own updates; each is checked against its release's signature.")),
+            StackedRow(L.T("Core"), L.T("The program that carries your traffic. New builds come apart from Flint's own updates; each is checked against its release's signature.")),
             coreRows);
         return coreGroup;
     }
 
     /// The line's name is the product's, the same in every language.
-    static string CoreTitle(string id) => id == "compat" ? "mihomo" : id;
+    static string CoreTitle(string id) => id switch { "compat" => "mihomo", "concord" => "Concord", _ => id };
 
     static string CoreAbout(string id) => id switch
     {
         "compat" => L.T("The fingerprints of current browsers and fixes for Xray servers included."),
+        "concord" => L.T("Uses less memory and is newer than mihomo. Without REALITY, the fingerprints of Firefox and Safari run as Chrome's."),
         _ => "",
     };
 
@@ -480,8 +481,8 @@ public sealed class SettingsPage : IPage
         var c = A.App.Cores;
         coreGroup.Visibility = c == null ? Visibility.Collapsed : Visibility.Visible;
         if (c == null) return;
-        // A copy built by hand can only run the core it carries.
-        var lines = c.CanDownload ? c.Lines : c.Lines.Where(l => l.BuiltIn).ToList();
+        // A copy built by hand can only run the cores it has.
+        var lines = c.CanDownload ? c.Lines : c.Lines.Where(l => l.State == "ready").ToList();
         var shape = string.Join(";", lines.Select(l => l.Id + (l.BuiltIn ? "+" : "")));
         if (shape != coresShape)
         {
@@ -502,7 +503,7 @@ public sealed class SettingsPage : IPage
 
         var st = A.S.Status;
         var notes = new List<string>();
-        if (!c.CanDownload) notes.Add(L.T("Updates of the core come with the releases on GitHub; this copy was built by hand."));
+        if (!c.CanDownload) notes.Add(L.T("Other cores and updates come with the releases on GitHub; this copy was built by hand."));
         // In the tunnel the next connection takes the chosen core only once
         // the helper is updated, so that is the one note then.
         if (st.CorePending) notes.Add(L.T("The tunnel runs the chosen core once the helper is updated."));
@@ -540,7 +541,7 @@ public sealed class SettingsPage : IPage
         // downloaded, so it can still be chosen.
         bool chosen = line.Id == c.Selected;
         r.Use.Visibility = ready && !chosen ? Visibility.Visible : Visibility.Collapsed;
-        r.Remove.Visibility = ready && (line.BuiltIn ? line.Downloaded : !inUse && !chosen) ? Visibility.Visible : Visibility.Collapsed;
+        r.Remove.Visibility = ready && line.Downloaded && (line.BuiltIn || !inUse && !chosen) ? Visibility.Visible : Visibility.Collapsed;
         r.Download.Visibility = line.State == "absent" ? Visibility.Visible : Visibility.Collapsed;
         r.Update.Visibility = ready && line.Update.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         r.Use.IsEnabled = r.Remove.IsEnabled = r.Download.IsEnabled = r.Update.IsEnabled = !asking;

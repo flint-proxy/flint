@@ -58,11 +58,13 @@ func (a *Agent) coreArgs() []string {
 	if a.Cores == nil {
 		return nil
 	}
-	dir, line := a.Cores.HelperCore()
-	if dir == "" {
-		return nil
+	switch dir, line := a.Cores.HelperCore(); {
+	case dir != "":
+		return []string{"-core-dir", dir, "-core-line", line}
+	case line != "":
+		return []string{"-core-line", line}
 	}
-	return []string{"-core-dir", dir, "-core-line", line}
+	return nil
 }
 
 // CoreArgs are the arguments a host adds to flintctl helper install.

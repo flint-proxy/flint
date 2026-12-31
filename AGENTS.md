@@ -24,6 +24,16 @@ menu of Windows and Linux (`internal/tray`).
   decision. Its versions are `v<mihomo>-flint.<n>`. After a change of mihomo in
   `go.mod` run `scripts/cores.sh tidy`, or CI fails. `compat` stays the name of
   the line in file names and settings (`cores.Compat`), which released apps know.
+- The other line is `concord` (`cores.Concord`), downloaded when the person
+  chooses it: the program `bins/flint` of `oviron/concord`, in Rust, at the
+  revision `internal/cores/lines/concord.json` pins (`scripts/cores.sh concord
+  REVISION`). It speaks the frames and the flags of `cmd/flint-core` itself,
+  with no Go process around it, so the supervisor and the helper treat it as
+  any core. A change of that contract is made in both programs, `API` in both
+  included, and in `cmd/flint-core/contract_test.go`, which holds both to it.
+  A server or a field it cannot run is an error it says; it never connects
+  without it. Its messages repeat the words of `internal/core` and their
+  Russian, by which `telemetry.ErrorKind` sorts them.
 - Cores are released apart from the app, as `core-API.SERIAL` releases of this
   repository, and the app updates them itself (`internal/cores`).
   `internal/cores/lines/release.json` is the release the source stands at.
@@ -108,9 +118,10 @@ menu of Windows and Linux (`internal/tray`).
 - `internal/policy` — routing policy documents.
 - `internal/compile` — server + policy → the config the core runs.
 - `internal/core` — mihomo inside a process.
-- `internal/cores` — the updates of the core: core releases, downloads and
-  their checks; `flint-core -version` says what a core is. `scripts/cores.sh`
-  writes `release.json`, builds the core of a core release and checks it.
+- `internal/cores` — the choice of core and the updates: core releases,
+  downloads and their checks; `flint-core -version` says what a core is.
+  `scripts/cores.sh` writes `release.json`, builds the cores of a core release
+  and checks them.
 - `internal/helper` — the supervisor and its protocol: privileged in the
   helper for the tunnel, in the app for the other modes. It checks the server
   and the rules it is handed and builds the config itself; it links no core
@@ -183,11 +194,20 @@ menu of Windows and Linux (`internal/tray`).
 make check        # gofmt, go vet, go test
 make app          # tools, bridge, Swift build, dist/Flint.app (ad hoc signed)
 make app-dev      # CHANNEL=dev: dist/Flint Dev.app (io.github.oviron.flint.dev, flint-dev store/port/helper)
-scripts/cores.sh tidy   # after a change of mihomo in go.mod: release.json
+scripts/cores.sh tidy   # after a change of mihomo in go.mod or of concord.json: release.json
 ```
 
-A hand-built copy has no release and runs only the
-built-in core; the downloads are checked end to end with a build whose
+A hand-built copy has no release and downloads no core. It runs the built-in
+one, or a Concord core beside it, `flint-core-concord`, which
+`scripts/cores.sh beside CHECKOUT [PROFILE]` builds from a checkout of
+`oviron/concord` and `make app` puts into the bundle; a release ignores such a
+file. To hold Concord to the contract:
+
+```sh
+FLINT_CONCORD_CORE=$PWD/flint-core-concord go test ./cmd/flint-core
+```
+
+The downloads are checked end to end with a build whose
 `build.Channel` is `release` and whose `release.json` stands below the
 published core release.
 
@@ -259,9 +279,11 @@ keys before it publishes, so nothing else is needed. The public halves are
 ML-DSA-65 signature is there and does not check.
 
 A new core alone needs no release of the app: after the change is on `main`,
-tag it `core-$(scripts/cores.sh release)`. `core-release.yml` builds it
-for five systems, signs the sums with the same two keys and publishes
-them; nothing else is needed. The keys are secrets of the `core-signing`
+tag it `core-$(scripts/cores.sh release)`. `core-release.yml` builds both
+lines for five systems, runs them, signs the sums with the same two keys and
+publishes them; nothing else is needed. Started by hand (`workflow_dispatch`)
+it stops before the signing. The revision of Concord has to be on `main` of
+its repository first. The keys are secrets of the `core-signing`
 environment, which only `v*` and `core-*` tags may use, and only the `sign`
 job of each workflow reads them. `make sign-release TAG=…` checks the
 attestation of `SHA256SUMS` and signs a published release again with the

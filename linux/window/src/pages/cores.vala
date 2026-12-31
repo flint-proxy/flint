@@ -1,4 +1,4 @@
-// The choice of core in the settings: a row for each build of mihomo the
+// The choice of core in the settings: a row for each core the
 // host offers, as the other apps lay it out. The buttons do the choosing,
 // and a line shows as in use only once it is there and chosen: a core that
 // is not downloaded never looks picked.
@@ -34,7 +34,7 @@ public class Flint.CoresGroup : Object {
         this.agent = agent;
         group = new Adw.PreferencesGroup ();
         group.title = L.t ("Core");
-        group.description = L.t ("The build of mihomo that runs. New builds come apart from Flint's own updates; each is checked against its release's signature.");
+        group.description = L.t ("The program that carries your traffic. New builds come apart from Flint's own updates; each is checked against its release's signature.");
         // Not a row: the group puts it under the list.
         note = Ui.label ("", { "dim-label", "caption" });
         note.wrap = true;
@@ -49,13 +49,21 @@ public class Flint.CoresGroup : Object {
 
     /// Product names, not translated.
     static string title_of (string id) {
-        return id == "compat" ? "mihomo" : id;
+        switch (id) {
+        case "compat":
+            return "mihomo";
+        case "concord":
+            return "Concord";
+        }
+        return id;
     }
 
     static unowned string about (string id) {
         switch (id) {
         case "compat":
             return L.t ("The fingerprints of current browsers and fixes for Xray servers included.");
+        case "concord":
+            return L.t ("Uses less memory and is newer than mihomo. Without REALITY, the fingerprints of Firefox and Safari run as Chrome's.");
         }
         return "";
     }
@@ -164,9 +172,8 @@ public class Flint.CoresGroup : Object {
         // downloaded, so it can still be chosen.
         var selected = line.id == cores.selected;
         r.use.visible = !selected && line.state == "ready";
-        r.remove.visible = line.built_in
-            ? line.downloaded && line.state == "ready"
-            : r.use.visible && !chosen;
+        r.remove.visible = line.downloaded && line.state == "ready"
+            && (line.built_in || (!selected && !chosen));
         r.update.visible = line.state == "ready" && line.update != "";
         r.download.visible = line.state == "absent";
         r.use.sensitive = r.remove.sensitive = r.download.sensitive = r.update.sensitive = !waiting;
@@ -181,10 +188,10 @@ public class Flint.CoresGroup : Object {
         if (!group.visible) {
             return;
         }
-        // A copy built by hand runs only the built-in core.
+        // A copy built by hand runs only the cores it has.
         var lines = new GenericArray<CoreLine> ();
         foreach (var line in cores.lines) {
-            if (cores.can_download || line.built_in) {
+            if (cores.can_download || line.state == "ready") {
                 lines.add (line);
             }
         }
@@ -214,7 +221,7 @@ public class Flint.CoresGroup : Object {
         var st = agent.s.status;
         string[] notes = {};
         if (!cores.can_download) {
-            notes += L.t ("Updates of the core come with the releases on GitHub; this copy was built by hand.");
+            notes += L.t ("Other cores and updates come with the releases on GitHub; this copy was built by hand.");
         }
         // In the tunnel the next connection takes the chosen core only once
         // the helper is updated, so that is the one note then.
