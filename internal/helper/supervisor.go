@@ -691,13 +691,12 @@ func (s *Supervisor) release() {
 	if s.Guard == nil {
 		return
 	}
-	err := s.Guard.Release()
-	s.lastTargets, s.stale = nil, false
-	if err != nil {
-		// The rules may still be there, and the file says what they hold.
+	if err := s.Guard.Release(); err != nil {
+		// The rules may still be there: what they hold is not forgotten.
 		log.Printf("guard: %v", err)
 		return
 	}
+	s.lastTargets, s.stale = nil, false
 	s.dropShareHeld()
 }
 
