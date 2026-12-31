@@ -1309,6 +1309,32 @@ func TestAHelperStartedAnewKeepsSharedDevicesClosed(t *testing.T) {
 	if st := next.Status(); !st.Blocked || len(st.ShareTargets) != 1 {
 		t.Fatalf("got %+v", st)
 	}
+	// The rules in place stay until a search says what is shared, and are
+	// loaded anew then, again and again until that works.
+	engaged := len(g.view().log)
+	f.mu.Lock()
+	f.err = errors.New("nmcli did not answer")
+	f.mu.Unlock()
+	next.Reassert()
+	if n := len(g.view().log); n != engaged {
+		t.Fatalf("the rules were replaced without knowing: %v", g.view().log)
+	}
+	f.mu.Lock()
+	f.err = nil
+	f.mu.Unlock()
+	g.mu.Lock()
+	g.engageErr = errors.New("busy")
+	g.mu.Unlock()
+	next.Reassert()
+	g.mu.Lock()
+	g.engageErr = nil
+	g.mu.Unlock()
+	for range 2 {
+		next.Reassert()
+	}
+	if n := len(g.view().log); n != engaged+1 {
+		t.Fatalf("not loaded anew once: %v", g.view().log)
+	}
 	next.Leave()
 	if v := g.view(); !v.opts.Full || !v.opts.Share || len(v.opts.Targets) != 1 {
 		t.Fatalf("got %+v", v.opts)

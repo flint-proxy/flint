@@ -111,6 +111,10 @@ type Supervisor struct {
 	// engaged counts the engages for what runs: a search begun before the
 	// last one says nothing about it.
 	engaged int
+	// inherited: the rules in place are of a helper that died, and may hold
+	// more or less than its file says. They are loaded anew once a search says
+	// what is shared, not before: a stale list must not replace them.
+	inherited bool
 	// shareTried is when the guard was last asked to share.
 	shareTried time.Time
 	// lang is the language of the last apply, given to a core when it starts.
@@ -192,10 +196,7 @@ func (s *Supervisor) Init() {
 				// The shared devices stay closed with the host.
 				s.last.Share, s.lastTargets = true, targets
 				s.status.Share, s.status.ShareTargets = true, shareLabels(targets)
-				// Loaded anew, so that this guard knows what it holds.
-				if err := s.Guard.Engage(s.blockedOptions()); err != nil {
-					log.Printf("guard: %v", err)
-				}
+				s.inherited = true
 			}
 		} else {
 			s.release()
@@ -521,6 +522,9 @@ func (s *Supervisor) engage(req Request) {
 	failed := s.engageGuard(req, opts)
 	s.lastTargets, s.shareTried = targets, time.Now()
 	s.engaged++
+	if failed == nil {
+		s.inherited = false
+	}
 	s.keepShareHeld(req.Share)
 	s.status.ShareTargets, s.status.shareErr = nil, nil
 	if req.Share {
@@ -668,7 +672,7 @@ func (s *Supervisor) release() {
 	if err := s.Guard.Release(); err != nil {
 		log.Printf("guard: %v", err)
 	}
-	s.lastTargets = nil
+	s.lastTargets, s.inherited = nil, false
 	s.keepShareHeld(false)
 }
 
@@ -1119,7 +1123,7 @@ func (s *Supervisor) Reassert() {
 		return
 	}
 	targets := s.knownTargets(found, detectErr)
-	missing := s.status.Guard == "" || (hasPresent && !present.Present())
+	missing := s.status.Guard == "" || (hasPresent && !present.Present()) || s.inherited && detectErr == nil
 	again := s.status.shareErr != nil && time.Since(s.shareTried) >= shareRetry
 	if !missing && !again && sameTargets(targets, s.lastTargets) {
 		if s.status.shareErr == nil {
@@ -1139,7 +1143,7 @@ func (s *Supervisor) Reassert() {
 		return
 	}
 	log.Printf("share: the guard is engaged for %d shared interfaces", len(targets))
-	s.lastTargets = targets
+	s.lastTargets, s.inherited = targets, false
 	s.keepShareHeld(true)
 	s.status.ShareTargets = shareLabels(targets)
 	if s.status.Guard == "" {
