@@ -16,7 +16,7 @@ CORE_TAGS := no_easytier,no_zerotier
 # The release workflow sets CHANNEL=release: only such a copy updates itself.
 # CHANNEL=dev (or `make app-dev`) builds a side-by-side Flint Dev copy.
 CHANNEL ?=
-RELEASE := -trimpath -ldflags "-s -w -X github.com/oviron/flint/internal/build.Version=$(VERSION) -X github.com/oviron/flint/internal/build.Channel=$(CHANNEL)"
+RELEASE := -trimpath -ldflags "-s -w -X github.com/flint-proxy/flint/internal/build.Version=$(VERSION) -X github.com/flint-proxy/flint/internal/build.Channel=$(CHANNEL)"
 
 ifeq ($(CHANNEL),dev)
 APP_BUNDLE   := dist/Flint Dev.app
@@ -61,9 +61,14 @@ app: tools swift
 	rm -rf "$(APP_BUNDLE)"
 	mkdir -p "$(APP_BUNDLE)/Contents/MacOS" "$(APP_BUNDLE)/Contents/Resources"
 	cp flintctl flint-helper flint-core "$(APP_BUNDLE)/Contents/MacOS/"
+	# A Concord core built with `scripts/cores.sh beside` goes with a copy
+	# built by hand; a release downloads its own.
+	if [ "$(CHANNEL)" != release ] && [ -f flint-core-concord ]; then cp flint-core-concord "$(APP_BUNDLE)/Contents/MacOS/"; fi
 	# SwiftPM stamps the binary with the deployment target as its SDK, and the
 	# system then draws the app the old way. Put the SDK it was built with.
-	vtool -set-build-version macos 15.0 $$(xcrun --show-sdk-version) -replace \
+	# Without that SDK the window comes out broken, so no version is an error.
+	sdk=$$(xcrun --sdk macosx --show-sdk-version) && test -n "$$sdk" && \
+	vtool -set-build-version macos 15.0 "$$sdk" -replace \
 		-output "$(APP_BUNDLE)/Contents/MacOS/Flint" macos/.build/release/Flint
 	cp macos/Resources/Info.plist "$(APP_BUNDLE)/Contents/"
 	plutil -replace CFBundleIdentifier -string "$(APP_ID)" "$(APP_BUNDLE)/Contents/Info.plist"
@@ -95,15 +100,17 @@ version:
 # and adds the signature to the release: the app installs only what it signs.
 # The sums are signed only once GitHub attests the release workflow made them
 # from the tag.
-# The key never leaves the keychain for CI.  make sign-release TAG=v0.4.0
+#   make sign-release TAG=v0.4.0
+# release.yml and core-release.yml sign their releases themselves; this signs
+# one again, TAG=core-1.4 too, with the keys in the keychain.
 sign-release:
-	@test -n "$(TAG)" || { echo "make sign-release TAG=vX.Y.Z"; exit 1; }
+	@test -n "$(TAG)" || { echo "make sign-release TAG=vX.Y.Z | core-API.SERIAL"; exit 1; }
 	mkdir -p dist/sign
-	gh release download $(TAG) -R oviron/flint -p SHA256SUMS -D dist/sign --clobber
-	gh attestation verify dist/sign/SHA256SUMS -R oviron/flint \
-		--signer-workflow oviron/flint/.github/workflows/release.yml --source-ref refs/tags/$(TAG)
+	gh release download $(TAG) -R flint-proxy/flint -p SHA256SUMS -D dist/sign --clobber
+	gh attestation verify dist/sign/SHA256SUMS -R flint-proxy/flint \
+		--signer-workflow flint-proxy/flint/.github/workflows/$(if $(filter core-%,$(TAG)),core-release,release).yml --source-ref refs/tags/$(TAG)
 	rm -f dist/sign/SHA256SUMS.sig dist/sign/SHA256SUMS.mldsa65.sig
 	@FLINT_SIGNING_KEY="$$(security find-generic-password -a flint -s 'Flint release signing key' -w 2>/dev/null || security find-generic-password -a flclash-desktop -s 'FlClash release signing key' -w)" \
 		FLINT_MLDSA65_KEY="$$(security find-generic-password -a flint -s 'Flint release ML-DSA-65 signing key' -w)" \
 		go run ./cmd/sign-release dist/sign/SHA256SUMS
-	gh release upload $(TAG) -R oviron/flint --clobber dist/sign/SHA256SUMS.sig dist/sign/SHA256SUMS.mldsa65.sig
+	gh release upload $(TAG) -R flint-proxy/flint --clobber dist/sign/SHA256SUMS.sig dist/sign/SHA256SUMS.mldsa65.sig

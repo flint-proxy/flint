@@ -37,6 +37,24 @@ namespace Flint {
             return node.get_node_type () == Json.NodeType.VALUE && node.get_value_type () == typeof (bool) ? node.get_boolean () : otherwise;
         }
 
+        public double real (Json.Object? o, string name) {
+            if (o == null || !o.has_member (name)) {
+                return 0;
+            }
+            var node = o.get_member (name);
+            if (node.get_node_type () != Json.NodeType.VALUE) {
+                return 0;
+            }
+            var type = node.get_value_type ();
+            if (type == typeof (double)) {
+                return node.get_double ();
+            }
+            if (type == typeof (int64)) {
+                return (double) node.get_int ();
+            }
+            return 0;
+        }
+
         public Json.Object? obj (Json.Object? o, string name) {
             if (o == null || !o.has_member (name)) {
                 return null;
@@ -123,6 +141,18 @@ namespace Flint {
         public string agent;
         public int every;
         public string skip;
+        /// When the traffic counts from zero again; 0 when not known.
+        public int64 reset;
+        /// The provider's text and its https links; the page may carry a
+        /// token, so its address is not shown.
+        public string announce;
+        public string support;
+        public string page;
+
+        /// The provider said something beside the numbers.
+        public bool has_more {
+            get { return announce != "" || support != "" || page != ""; }
+        }
 
         public Subscription.from_json (Json.Object o) {
             name = J.str (o, "name");
@@ -135,6 +165,10 @@ namespace Flint {
             agent = J.str (o, "agent");
             every = (int) J.num (o, "every");
             skip = J.str (o, "skip");
+            reset = J.num (o, "reset");
+            announce = J.str (o, "announce");
+            support = J.str (o, "support");
+            page = J.str (o, "page");
         }
     }
 
@@ -195,6 +229,19 @@ namespace Flint {
         }
     }
 
+    /// A core: its line, its version, and the hash of its program.
+    public class CoreId : Object {
+        public string line;
+        public string mihomo;
+        public string sha256;
+
+        public CoreId.from_json (Json.Object o) {
+            line = J.str (o, "line");
+            mihomo = J.str (o, "mihomo");
+            sha256 = J.str (o, "sha256");
+        }
+    }
+
     public class TunnelStatus : Object {
         public bool installed = true;
         public bool outdated;
@@ -215,6 +262,11 @@ namespace Flint {
         public bool share;
         public string[] share_targets = {};
         public string share_problem = "";
+        /// In the tunnel mode the helper runs another core than the chosen
+        /// one and has to be installed again.
+        public bool core_pending;
+        /// The core that runs, or that the next start runs.
+        public CoreId? core;
 
         public TunnelStatus () {}
 
@@ -235,6 +287,9 @@ namespace Flint {
             share = J.flag (o, "share");
             share_targets = J.strings (o, "shareTargets");
             share_problem = J.str (o, "shareProblem");
+            core_pending = J.flag (o, "corePending");
+            var c = J.obj (o, "core");
+            core = c != null ? new CoreId.from_json (c) : null;
         }
 
         /// One line for people: what is true right now. Only the tunnel needs
@@ -422,11 +477,97 @@ namespace Flint {
         }
     }
 
+    public class Crash : Object {
+        public string id;
+        public string process;
+        public string kind;
+        public int64 time;
+        public string summary;
+
+        public Crash.from_json (Json.Object o) {
+            id = J.str (o, "id");
+            process = J.str (o, "process");
+            kind = J.str (o, "kind");
+            time = J.num (o, "time");
+            summary = J.str (o, "summary");
+        }
+    }
+
+    public class TelemetryState : Object {
+        public bool enabled;
+        public bool asked;
+        public bool crashes;
+        public bool stats;
+        public GenericArray<Crash> pending = new GenericArray<Crash> ();
+        public int queued;
+        public string privacy;
+
+        public TelemetryState.from_json (Json.Object o) {
+            enabled = J.flag (o, "enabled");
+            asked = J.flag (o, "asked");
+            crashes = J.flag (o, "crashes");
+            stats = J.flag (o, "stats");
+            J.each_obj (o, "pending", (it) => pending.add (new Crash.from_json (it)));
+            queued = (int) J.num (o, "queued");
+            privacy = J.str (o, "privacy");
+        }
+    }
+
+    /// A core the person can choose, as internal/cores lists it.
+    public class CoreLine : Object {
+        public string id;
+        public bool built_in;
+        /// Of the built-in line: a newer build runs in place of the app's own.
+        public bool downloaded;
+        public string mihomo;
+        /// The version of a newer build that can be downloaded, or "".
+        public string update;
+        /// "ready", "absent" or "downloading".
+        public string state;
+        /// While downloading, from 0 to 1.
+        public double progress;
+        public int64 size;
+        /// The last download that failed, until the next try.
+        public string error;
+
+        public CoreLine.from_json (Json.Object o) {
+            id = J.str (o, "id");
+            built_in = J.flag (o, "builtIn");
+            downloaded = J.flag (o, "downloaded");
+            update = J.str (o, "update");
+            mihomo = J.str (o, "mihomo");
+            state = J.str (o, "state");
+            progress = J.real (o, "progress");
+            size = J.num (o, "size");
+            error = J.str (o, "error");
+        }
+    }
+
+    public class CoresState : Object {
+        /// The line the person chose.
+        public string selected;
+        /// The line the next start runs: the chosen one once it is there.
+        public string active;
+        /// False in a copy built by hand: only the built-in line is there.
+        public bool can_download;
+        public GenericArray<CoreLine> lines = new GenericArray<CoreLine> ();
+
+        public CoresState.from_json (Json.Object o) {
+            selected = J.str (o, "selected");
+            active = J.str (o, "active");
+            can_download = J.flag (o, "canDownload");
+            J.each_obj (o, "lines", (it) => lines.add (new CoreLine.from_json (it)));
+        }
+    }
+
     public class AppInfo : Object {
         public string lang = "";
         public bool login;
         public string version = "";
         public UpdateState? update;
+        public TelemetryState? telemetry;
+        /// Null where the host offers no choice of core.
+        public CoresState? cores;
 
         public AppInfo () {}
 
@@ -436,6 +577,10 @@ namespace Flint {
             version = J.str (o, "version");
             var u = J.obj (o, "update");
             update = u != null ? new UpdateState.from_json (u) : null;
+            var t = J.obj (o, "telemetry");
+            telemetry = t != null ? new TelemetryState.from_json (t) : null;
+            var c = J.obj (o, "cores");
+            cores = c != null ? new CoresState.from_json (c) : null;
         }
     }
 
@@ -498,8 +643,10 @@ namespace Flint {
     /// An engine request: the fields left null are not sent.
     public class Request : Object {
         public string op;
+        public string? group;
         public string? text;
         public string? server;
+        public string[] servers = {};
         public string? policy;
         public string? name;
         public string? direct;
@@ -517,12 +664,19 @@ namespace Flint {
         public void write (Json.Builder b) {
             b.begin_object ();
             b.set_member_name ("op").add_string_value (op);
-            string?[] values = { text, server, policy, name, direct, proxy, block, rest, agent, every, skip };
-            string[] names = { "text", "server", "policy", "name", "direct", "proxy", "block", "rest", "agent", "every", "skip" };
+            string?[] values = { group, text, server, policy, name, direct, proxy, block, rest, agent, every, skip };
+            string[] names = { "group", "text", "server", "policy", "name", "direct", "proxy", "block", "rest", "agent", "every", "skip" };
             for (int i = 0; i < names.length; i++) {
                 if (values[i] != null) {
                     b.set_member_name (names[i]).add_string_value (values[i]);
                 }
+            }
+            if (servers.length > 0) {
+                b.set_member_name ("servers").begin_array ();
+                foreach (var id in servers) {
+                    b.add_string_value (id);
+                }
+                b.end_array ();
             }
             b.end_object ();
         }

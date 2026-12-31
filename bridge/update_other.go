@@ -2,7 +2,7 @@
 
 package main
 
-import "github.com/oviron/flint/internal/agent"
+import "github.com/flint-proxy/flint/internal/agent"
 
 // startUpdater: the app updates itself only on macOS; the bridge is built
 // for other systems only to be checked.

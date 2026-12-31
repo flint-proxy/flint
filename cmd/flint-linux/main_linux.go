@@ -9,6 +9,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -21,13 +22,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/oviron/flint/internal/agent"
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/model"
-	"github.com/oviron/flint/internal/say"
-	"github.com/oviron/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/agent"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/model"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/telemetry/crash"
 )
 
 // appID names the app to the desktop: its .desktop file, icon and window.
@@ -138,6 +140,10 @@ func main() {
 			h.packageChanged()
 		}
 	}()
+	h.agent.StartTelemetry(lang)
+	// Before the cores, which ask it whether to look for newer ones.
+	h.startUpdater()
+	h.agent.StartCores(h.dir)
 	h.model.OnChange(h.keepOn)
 	// The host connects by itself, not the model, which tries once: started
 	// again after an upgrade, what was on before decides; otherwise the
@@ -152,7 +158,6 @@ func main() {
 	} else {
 		h.connectAtStart()
 	}
-	h.startUpdater()
 	go h.agent.Serve(listener)
 	h.model.Start()
 	t := startTray(h)
@@ -263,7 +268,10 @@ func (h *host) openToken(page, token string) error {
 		}
 		cmd.Env = append(cmd.Env, name+"="+token)
 	}
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	// The end of what the window writes is kept, for the record of a crash;
+	// the terminal, if any, still shows it all.
+	tail := crash.NewTail(64 << 10)
+	cmd.Stdout, cmd.Stderr = os.Stdout, io.MultiWriter(os.Stderr, tail)
 	if err := cmd.Start(); err != nil {
 		go alert(say.In(h.lang, say.Errorf("the window did not open: %w", err)))
 		return nil
@@ -275,8 +283,12 @@ func (h *host) openToken(page, token string) error {
 		cmd.Wait()
 		h.mu.Lock()
 		h.window, h.later = nil, nil
+		closing := h.closing
 		h.mu.Unlock()
 		close(gone)
+		if !closing {
+			h.agent.Telemetry.Exited("window", cmd.ProcessState, tail.Bytes())
+		}
 	}()
 	return nil
 }
@@ -317,6 +329,9 @@ func (h *host) app() agent.App {
 	// There is no system-wide shortcut on Linux yet: Wayland gives one only
 	// through a portal.
 	a := agent.App{Lang: h.lang, Login: h.login(), NoHotKey: true, Version: build.Version}
+	if h.agent != nil {
+		a.Telemetry = h.agent.TelemetryState()
+	}
 	if h.agent != nil && h.agent.Updater != nil {
 		s := h.agent.Updater.State()
 		a.Update = &s
@@ -326,21 +341,22 @@ func (h *host) app() agent.App {
 
 // installHelper installs the helper, through the system's password prompt.
 func (h *host) installHelper() error {
-	return h.elevated("install", say.Errorf("the helper was not installed; to see why, run %s as administrator", "flintctl helper install"))
+	// The chosen core, if it is not the built-in one.
+	return h.elevated("install", h.agent.CoreArgs(), say.Errorf("the helper was not installed; to see why, run %s as administrator", "flintctl helper install"))
 }
 
 // removeHelper removes the helper and what it keeps, through the system's
 // password prompt.
 func (h *host) removeHelper() error {
-	return h.elevated("uninstall", say.Errorf("the helper was not removed; to see why, run %s as administrator", "flintctl helper uninstall"))
+	return h.elevated("uninstall", nil, say.Errorf("the helper was not removed; to see why, run %s as administrator", "flintctl helper uninstall"))
 }
 
 // elevated runs the command line's helper command as root through polkit
 // and waits for it. failed says what did not happen, with the command to run
 // by hand.
-func (h *host) elevated(verb string, failed error) error {
+func (h *host) elevated(verb string, extra []string, failed error) error {
 	flintctl := filepath.Join(h.dir, "flintctl")
-	cmd := exec.Command("pkexec", flintctl, "helper", verb)
+	cmd := exec.Command("pkexec", append([]string{flintctl, "helper", verb}, extra...)...)
 	// Keep pkexec's own stderr in English so we can distinguish a missing
 	// authentication agent or a dismissed KDE prompt on non-English desktops;
 	// the polkit agent dialog runs in the session daemon's own locale.

@@ -3,13 +3,14 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/ingest"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/ingest"
 )
 
 func open(t *testing.T) *Store {
@@ -176,5 +177,25 @@ func TestDevUsesIsolatedDirAndPort(t *testing.T) {
 	}
 	if got := (State{}).LocalPort(); got != DevDefaultPort {
 		t.Fatalf("LocalPort() = %d, want %d", got, DevDefaultPort)
+	}
+}
+
+func TestEnsureHWIDIsStableUUIDv4(t *testing.T) {
+	s := open(t)
+	first, err := s.EnsureHWID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	uuidV4 := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+	if !uuidV4.MatchString(first) {
+		t.Fatalf("EnsureHWID() = %q, want RFC 4122 v4 UUID", first)
+	}
+	second, err := s.EnsureHWID()
+	if err != nil || second != first {
+		t.Fatalf("second EnsureHWID() = %q (%v), want %q", second, err, first)
+	}
+	loaded, err := s.Load()
+	if err != nil || loaded.HWID != first {
+		t.Fatalf("Load().HWID = %q (%v), want %q", loaded.HWID, err, first)
 	}
 }

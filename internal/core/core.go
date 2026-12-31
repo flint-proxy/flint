@@ -15,12 +15,16 @@ import (
 	"time"
 
 	"github.com/metacubex/mihomo/adapter"
+	tlsC "github.com/metacubex/mihomo/component/tls"
+	mconfig "github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/hub/executor"
+	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel/statistic"
 
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/compile"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 var mu sync.Mutex
@@ -34,12 +38,50 @@ func Apply(homeDir string, config []byte) error {
 		return err
 	}
 	C.SetHomeDir(homeDir)
-	parsed, err := executor.ParseWithBytes(config)
+	raw, err := mconfig.UnmarshalRawConfig(config)
+	if err != nil {
+		return say.Errorf("the core refused the config: %w", err)
+	}
+	for _, proxy := range raw.Proxy {
+		adaptFingerprint(proxy)
+	}
+	parsed, err := mconfig.ParseRawConfig(raw)
 	if err != nil {
 		return say.Errorf("the core refused the config: %w", err)
 	}
 	executor.ApplyConfig(parsed, true)
 	return nil
+}
+
+// adaptFingerprint lets a core run a fingerprint it does not know. The import
+// names the fork's, such as chrome155 where a server asked for chrome; a core
+// whose mihomo lacks the name gets the one it was made from, chrome, and says so in its
+// log. A name with no such counterpart is left for the core to refuse.
+func adaptFingerprint(proxy map[string]any) {
+	adaptFingerprintOf(proxy, proxy["name"])
+	// The download half of XHTTP has a fingerprint of its own.
+	if opts, ok := proxy["xhttp-opts"].(map[string]any); ok {
+		if download, ok := opts["download-settings"].(map[string]any); ok {
+			adaptFingerprintOf(download, proxy["name"])
+		}
+	}
+}
+
+func adaptFingerprintOf(fields map[string]any, server any) {
+	name, _ := fields["client-fingerprint"].(string)
+	if name == "" || name == "none" || knownFingerprint(name) {
+		return
+	}
+	base := strings.TrimRight(name, "0123456789")
+	if base != name && knownFingerprint(base) {
+		fields["client-fingerprint"] = base
+		log.Warnln("[Flint] this core has no fingerprint %s; %v uses %s", name, server, base)
+	}
+}
+
+func knownFingerprint(name string) bool {
+	_, ok := tlsC.GetFingerprint(name)
+	return ok
 }
 
 // Stop closes the listeners and connections of the core.
@@ -161,10 +203,20 @@ func (l *link) fail(err error) error {
 	return err
 }
 
-func through(proxy map[string]any, rawURL string, timeout time.Duration) (*link, error) {
-	p, err := adapter.ParseProxy(proxy)
+func parseProxy(proxy map[string]any) (C.ProxyAdapter, error) {
+	adaptFingerprint(proxy)
+	normalized, _ := compile.NormalizeNumbers(proxy).(map[string]any)
+	p, err := adapter.ParseProxy(normalized)
 	if err != nil {
 		return nil, say.Errorf("the core refused the server: %w", err)
+	}
+	return p, nil
+}
+
+func through(proxy map[string]any, rawURL string, timeout time.Duration) (*link, error) {
+	p, err := parseProxy(proxy)
+	if err != nil {
+		return nil, err
 	}
 	target, err := url.Parse(rawURL)
 	if err != nil {

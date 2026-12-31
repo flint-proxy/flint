@@ -87,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window?.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         Model.shared.refresh()
+        window?.askConsent()
     }
 
     /// The command line may have changed the lists while the window was aside.
@@ -119,12 +120,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let style = NSMutableParagraphStyle()
         style.alignment = .center
         let text = NSMutableAttributedString(
-            string: L("GNU GPL-3.0, without warranty. Powered by mihomo (GPL-3.0) and WireGuard WFP (MIT).") + "\n",
+            string: L("GNU GPL-3.0, without warranty. Powered by mihomo and Concord (GPL-3.0) and WireGuard WFP (MIT).") + "\n",
             attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: style]
         )
         let link = NSAttributedString(
-            string: "github.com/oviron/flint",
-            attributes: [.font: NSFont.systemFont(ofSize: 11), .link: URL(string: "https://github.com/oviron/flint")!, .paragraphStyle: style]
+            string: "github.com/flint-proxy/flint",
+            attributes: [.font: NSFont.systemFont(ofSize: 11), .link: URL(string: "https://github.com/flint-proxy/flint")!, .paragraphStyle: style]
         )
         text.append(link)
         NSApp.orderFrontStandardAboutPanel(options: [.credits: text])

@@ -1,7 +1,7 @@
 package policy
 
 import (
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/say"
 	"net/netip"
 	"strings"
 )

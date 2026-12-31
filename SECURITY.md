@@ -3,13 +3,14 @@
 ## Reporting a problem
 
 Report a vulnerability privately through
-[GitHub's private reporting](https://github.com/oviron/flint/security/advisories/new),
+[GitHub's private reporting](https://github.com/flint-proxy/flint/security/advisories/new),
 not in a public issue. Say what is affected, how to reproduce it and what it
 lets an attacker do.
 
 Only the latest release is fixed. Problems of the core itself belong to
 [mihomo](https://github.com/MetaCubeX/mihomo) unless they come from the
-`compat` layer of [oviron/mihomo](https://github.com/oviron/mihomo).
+changes of [flint-proxy/mihomo](https://github.com/flint-proxy/mihomo), or to
+[Concord](https://github.com/flint-proxy/concord) when that core is chosen.
 
 ## What runs with privileges
 
@@ -20,7 +21,20 @@ named pipe that only the system and the user it was installed for may open;
 on Linux it also asks the kernel who connected (`SO_PEERCRED`) and lets in
 only that user and root. It does not take a config:
 it takes a server and rules, builds the core's config itself and runs the core
-it was installed with. A server must have the shape the importer writes: a
+it was installed with.
+
+That core is the built-in one, or one the app downloaded: a newer build of it,
+or Concord (see [Core](README.md#core)). A downloaded core comes from a `core-*` release of
+this repository, with `SHA256SUMS` signed by both the Ed25519 and the ML-DSA-65
+release keys, whose private halves only the signing jobs of the release
+workflows can read, on `v*` and `core-*` tags. The helper installer, running as
+administrator, does not trust the app's copy: it reads the downloaded archive
+and the signed sums once, checks both signatures against the keys built into
+it, that the release fits its version and is not older than the core it was
+built with, and that the archive has the hash the sums give it for this system,
+and writes the unpacked program where only the system can change it. The helper
+runs that copy only while it fits, and the built-in core otherwise.
+A server must have the shape the importer writes: a
 known type, an address, a valid port, and no field outside the importer's list.
 Rules go through the same parser as an imported policy, and a rule it does not
 know is refused.

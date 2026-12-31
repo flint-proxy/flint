@@ -17,7 +17,8 @@ permissions:
   contents: read
 
 env:
-  GO_VERSION: '1.27'
+  # The patch release too: the runners' cached Go may lag behind a security fix.
+  GO_VERSION: '1.27.5'
   GOVULNCHECK_VERSION: 'v1.10.0'
 
 jobs:
@@ -103,6 +104,19 @@ jobs:
               GOOS=$os GOARCH=$arch "$bin" -tags no_easytier,no_zerotier ./...
             done
           done
+      # The core as a release of its own: release.json follows go.mod and concord.json, and the
+      # core builds and says what it is.
+      - name: The core release
+        run: |
+          scripts/cores.sh tidy
+          if [ -n "$(git status --porcelain internal/cores/lines)" ]; then
+            git diff internal/cores/lines
+            echo "::error::release.json does not follow go.mod and concord.json: run scripts/cores.sh tidy and commit"
+            exit 1
+          fi
+          scripts/cores.sh build linux amd64 cores ''
+          scripts/cores.sh check cores
+          rm -rf cores
       # Vala's warnings would be lost in the log: any of them fails the build.
       - name: Build the app and its packages
         run: |

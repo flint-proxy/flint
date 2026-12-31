@@ -60,6 +60,16 @@ struct Subscription: Decodable, Equatable {
     var agent = ""
     var every = 0
     var skip = ""
+    /// When the traffic counts from zero again; 0 when not known.
+    var reset = 0
+    /// The provider's text and its https links; the page may carry a token,
+    /// so its address is not shown.
+    var announce = ""
+    var support = ""
+    var page = ""
+
+    /// The provider said something beside the numbers.
+    var hasMore: Bool { !announce.isEmpty || !support.isEmpty || !page.isEmpty }
 }
 
 struct Connection: Decodable, Equatable {
@@ -122,12 +132,24 @@ struct TunnelStatus: Decodable, Equatable {
     var share = false
     var shareTargets: [String] = []
     var shareProblem = ""
+    /// The helper runs another core than the chosen one: the tunnel takes the
+    /// chosen one once the helper is installed again.
+    var corePending: Bool? = nil
+    /// The core that runs, or that the next start runs when nothing does.
+    var core: CoreID? = nil
 
     enum CodingKeys: String, CodingKey {
-        case installed, outdated, running, captured, server, policy, since, guardProblem, blocked, mode, port, lan
+        case installed, outdated, running, captured, server, policy, since, guardProblem, blocked, mode, port, lan, corePending, core
         case share, shareTargets, shareProblem
         case guard_ = "guard"
     }
+}
+
+/// Which core a program is: its line, its mihomo and the hash that tells two apart.
+struct CoreID: Decodable, Equatable {
+    var line: String? = nil
+    var mihomo: String? = nil
+    var sha256: String? = nil
 }
 
 struct ImportResult: Decodable {

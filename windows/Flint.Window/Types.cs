@@ -35,6 +35,16 @@ public sealed class Subscription
     public string Agent { get; set; } = "";
     public int Every { get; set; }
     public string Skip { get; set; } = "";
+    /// When the traffic counts from zero again; 0 when not known.
+    public long Reset { get; set; }
+    /// The provider's text and its https links; the page may carry a token,
+    /// so its address is not shown.
+    public string Announce { get; set; } = "";
+    public string Support { get; set; } = "";
+    public string Page { get; set; } = "";
+
+    /// The provider said something beside the numbers.
+    public bool HasMore => Announce.Length > 0 || Support.Length > 0 || Page.Length > 0;
 }
 
 public sealed class EngineView
@@ -78,6 +88,11 @@ public sealed class TunnelStatus
     public List<string> ShareTargets { get; set; } = new();
     /// Why sharing could not be set up, in the person's language.
     public string ShareProblem { get; set; } = "";
+    /// In the tunnel mode, the helper runs another core than the chosen one
+    /// and has to be installed again for the next start.
+    public bool CorePending { get; set; }
+    /// The core that runs, or that the next start runs when none does.
+    public CoreId? Core { get; set; }
 
     /// One line for people: what is true right now. Only the tunnel needs the
     /// helper, so only a mode that is not ready speaks of it.
@@ -87,6 +102,14 @@ public sealed class TunnelStatus
         : !Running ? L.T("Off")
         : !Captured ? L.T("Not working")
         : L.T("Connected");
+}
+
+/// Which core runs: its line, its version and the program's hash.
+public sealed class CoreId
+{
+    public string Line { get; set; } = "";
+    public string Mihomo { get; set; } = "";
+    public string Sha256 { get; set; } = "";
 }
 
 public sealed class Connection
@@ -160,6 +183,9 @@ public sealed class AppInfo
     public bool Login { get; set; }
     public string Version { get; set; } = "";
     public UpdateState? Update { get; set; }
+    public TelemetryState? Telemetry { get; set; }
+    /// Null where the host offers no choice of the core.
+    public CoresState? Cores { get; set; }
 }
 
 /// Where updating stands, as internal/update keeps it.
@@ -177,6 +203,57 @@ public sealed class UpdateState
     public bool CanInstall { get; set; }
     public bool Installing { get; set; }
     public string? Error { get; set; }
+}
+
+/// What the host keeps and what this build can send.
+public sealed class TelemetryState
+{
+    public bool Enabled { get; set; }
+    public bool Asked { get; set; }
+    public bool Crashes { get; set; }
+    public bool Stats { get; set; }
+    public List<TelemetryCrash>? Pending { get; set; }
+    public int Queued { get; set; }
+    public string? Privacy { get; set; }
+}
+
+/// The cores to choose from, as internal/cores keeps them.
+public sealed class CoresState
+{
+    /// The line the person chose.
+    public string Selected { get; set; } = "";
+    /// The line the next start runs: the chosen one once it is downloaded.
+    public string Active { get; set; } = "";
+    /// False in a copy built by hand: only the cores it has can be used.
+    public bool CanDownload { get; set; }
+    public List<CoreLine> Lines { get; set; } = new();
+}
+
+public sealed class CoreLine
+{
+    public string Id { get; set; } = "";
+    public bool BuiltIn { get; set; }
+    /// The version of the core; empty for a moment at start.
+    public string Mihomo { get; set; } = "";
+    /// A downloaded build is here; of the built-in line, it runs in place of the app's own.
+    public bool Downloaded { get; set; }
+    /// The version of a newer build that can be downloaded; empty is none.
+    public string Update { get; set; } = "";
+    /// "ready", "absent" or "downloading".
+    public string State { get; set; } = "";
+    public double Progress { get; set; }
+    public long Size { get; set; }
+    /// The last download failure, until the next try.
+    public string Error { get; set; } = "";
+}
+
+public sealed class TelemetryCrash
+{
+    public string? Id { get; set; }
+    public string? Process { get; set; }
+    public string? Kind { get; set; }
+    public long Time { get; set; }
+    public string? Summary { get; set; }
 }
 
 public sealed class Failure
@@ -226,6 +303,7 @@ public sealed class Request
     public string? Agent { get; set; }
     public string? Every { get; set; }
     public string? Skip { get; set; }
+    public string[]? Servers { get; set; }
 }
 
 public sealed class Reply
@@ -253,6 +331,7 @@ public sealed class Message
     public bool Quiet { get; set; }
     public Request? Request { get; set; }
     public HotKey? HotKey { get; set; }
+    public string? Text { get; set; }
 }
 
 public sealed class AgentEvent
@@ -275,6 +354,7 @@ public sealed class WindowPrefs
     public string ServerTab { get; set; } = "";
     public string ServerOrder { get; set; } = "added";
     public bool PirateIcon { get; set; }
+    public List<string>? CollapsedGroups { get; set; }
 }
 
 /// JSON as the framework reads and writes it, with no library to carry. It

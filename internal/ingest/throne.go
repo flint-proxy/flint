@@ -5,8 +5,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/say"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -101,6 +102,12 @@ func xrayVless(o *object) map[string]any {
 				if enc := u.str("encryption"); enc != "" && enc != "none" {
 					p["encryption"] = enc
 				}
+				if u.has("level") {
+					u.num("level")
+				}
+				if u.has("email") {
+					u.str("email")
+				}
 			}
 		}
 	} else {
@@ -116,6 +123,94 @@ func xrayVless(o *object) map[string]any {
 	}
 
 	st := o.obj("streamSettings")
+	xraySecurity(st, p)
+
+	switch network := st.str("network"); network {
+	case "xhttp":
+		p["network"] = "xhttp"
+		p["xhttp-opts"] = xhttpOpts(st.obj("xhttpSettings"))
+	case "grpc":
+		p["network"] = "grpc"
+		g := st.obj("grpcSettings")
+		p["grpc-opts"] = map[string]any{"grpc-service-name": g.str("serviceName")}
+		if g.has("authority") {
+			if auth := g.str("authority"); auth != "" {
+				g.fail("authority", say.New("grpc authority is not supported"))
+			}
+		}
+		if g.has("multiMode") && g.boolean("multiMode") {
+			g.fail("multiMode", say.New("grpc multiMode is not supported"))
+		}
+		if v, ok := g.get("mode"); ok {
+			switch m := v.(type) {
+			case bool:
+				if m {
+					g.fail("mode", say.New("grpc multi-mode is not supported"))
+				}
+			case string:
+				if m != "" && m != "gun" {
+					g.fail("mode", say.Errorf("grpc mode %q is not supported", m))
+				}
+			default:
+				g.fail("mode", say.New("expected true/false or a mode name"))
+			}
+		}
+	case "ws":
+		p["network"] = "ws"
+		w := st.obj("wsSettings")
+		opts := map[string]any{}
+		path := w.str("path")
+		if path == "" {
+			path = "/"
+		}
+		opts["path"] = path
+		host := w.str("host")
+		if w.has("headers") {
+			h := w.obj("headers")
+			if hh := h.str("Host"); hh != "" {
+				if host != "" && host != hh {
+					h.fail("Host", say.Errorf("contradicts %q", host))
+				}
+				host = hh
+			}
+		}
+		if host != "" {
+			opts["headers"] = map[string]any{"Host": host}
+		}
+		p["ws-opts"] = opts
+	case "", "raw", "tcp":
+		p["network"] = "tcp"
+		for _, key := range []string{"rawSettings", "tcpSettings"} {
+			if !st.has(key) {
+				continue
+			}
+			raw := st.obj(key)
+			if raw.has("header") {
+				h := raw.obj("header")
+				if ht := h.str("type"); ht != "" && ht != "none" {
+					h.fail("type", say.Errorf("tcp header %q is not supported", ht))
+				}
+			}
+		}
+	default:
+		st.fail("network", say.Errorf("transport %q is not supported", network))
+	}
+
+	if o.has("mux") {
+		m := o.obj("mux")
+		if m.boolean("enabled") {
+			m.fail("enabled", say.New("Mux.Cool is not in the compat core"))
+		}
+		// The other keys of a mux that is off change nothing.
+		for key := range m.fields {
+			m.read[key] = true
+		}
+	}
+	return p
+}
+
+// xraySecurity reads the TLS or REALITY of a stream into the keys of p.
+func xraySecurity(st *object, p map[string]any) {
 	fingerprint := func(t *object, fallback string) string {
 		name := t.str("fingerprint")
 		if name == "" {
@@ -142,7 +237,7 @@ func xrayVless(o *object) map[string]any {
 			r.fail("publicKey", say.New("a REALITY profile needs the public key"))
 		}
 		opts := map[string]any{"public-key": key}
-		if sid := r.str("shortId"); sid != "" {
+		if sid := r.strOrInt("shortId"); sid != "" {
 			opts["short-id"] = sid
 		}
 		if carriesMLKEM[fp] {
@@ -157,6 +252,7 @@ func xrayVless(o *object) map[string]any {
 		if r.has("show") {
 			r.boolean("show")
 		}
+		r.skipEmpty()
 	case "tls":
 		t := st.obj("tlsSettings")
 		p["tls"] = true
@@ -178,58 +274,22 @@ func xrayVless(o *object) map[string]any {
 			}
 			p["name-cert-verify"] = names
 		}
+		skipIdleTLS(t)
 	case "", "none":
 	default:
 		st.fail("security", say.Errorf("security %q is not supported", sec))
 	}
+}
 
-	switch network := st.str("network"); network {
-	case "xhttp":
-		p["network"] = "xhttp"
-		p["xhttp-opts"] = xhttpOpts(st.obj("xhttpSettings"))
-	case "grpc":
-		p["network"] = "grpc"
-		p["grpc-opts"] = map[string]any{"grpc-service-name": st.obj("grpcSettings").str("serviceName")}
-	case "ws":
-		p["network"] = "ws"
-		w := st.obj("wsSettings")
-		opts := map[string]any{}
-		path := w.str("path")
-		if path == "" {
-			path = "/"
-		}
-		opts["path"] = path
-		host := w.str("host")
-		if w.has("headers") {
-			h := w.obj("headers")
-			if hh := h.str("Host"); hh != "" {
-				if host != "" && host != hh {
-					h.fail("Host", say.Errorf("contradicts %q", host))
-				}
-				host = hh
-			}
-		}
-		if host != "" {
-			opts["headers"] = map[string]any{"Host": host}
-		}
-		p["ws-opts"] = opts
-	case "", "raw", "tcp":
-		p["network"] = "tcp"
-	default:
-		st.fail("network", say.Errorf("transport %q is not supported", network))
+// skipIdleTLS passes over the keys of tlsSettings that change nothing. `show`
+// is a flag of REALITY, which Xray's TLS does not have, and rejectUnknownSni is
+// for a server; panels hand both to the client.
+func skipIdleTLS(t *object) {
+	t.get("show")
+	if t.has("rejectUnknownSni") {
+		t.boolean("rejectUnknownSni")
 	}
-
-	if o.has("mux") {
-		m := o.obj("mux")
-		if m.boolean("enabled") {
-			m.fail("enabled", say.New("Mux.Cool is not in the compat core"))
-		}
-		// The other keys of a mux that is off change nothing.
-		for key := range m.fields {
-			m.read[key] = true
-		}
-	}
-	return p
+	t.skipEmpty()
 }
 
 var xhttpExtra = map[string]string{
@@ -245,6 +305,73 @@ var xhttpExtra = map[string]string{
 	"scMaxEachPostBytes":   "sc-max-each-post-bytes",
 	"scMinPostsIntervalMs": "sc-min-posts-interval-ms",
 	"noGRPCHeader":         "no-grpc-header",
+}
+
+// zeroMeansDefault are the keys of extra a zero leaves at Xray's default.
+var zeroMeansDefault = rangeKeys
+
+// rangeKeys are the keys of extra the core reads as a number or a range.
+var rangeKeys = map[string]bool{"xPaddingBytes": true, "scMaxEachPostBytes": true, "scMinPostsIntervalMs": true}
+
+// isRange says whether a value reads as the core's number or range: n or n-m.
+func isRange(v any) bool {
+	switch t := v.(type) {
+	case int:
+		return t >= 0
+	case string:
+		parts := strings.Split(t, "-")
+		if len(parts) > 2 {
+			return false
+		}
+		for _, part := range parts {
+			if n, err := strconv.Atoi(strings.TrimSpace(part)); err != nil || n < 0 {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func canonicalRange(v any) string {
+	switch t := v.(type) {
+	case int:
+		return strconv.Itoa(t)
+	case float64:
+		return strconv.FormatInt(int64(t), 10)
+	case string:
+		parts := strings.Split(t, "-")
+		for i, p := range parts {
+			if n, err := strconv.Atoi(strings.TrimSpace(p)); err == nil {
+				parts[i] = strconv.Itoa(n)
+			}
+		}
+		return strings.Join(parts, "-")
+	default:
+		return fmt.Sprint(v)
+	}
+}
+
+// isZero says whether a value of extra is 0, or a range from 0 to 0.
+func isZero(v any) bool {
+	switch t := v.(type) {
+	case int:
+		return t == 0
+	case float64:
+		return t == 0
+	case string:
+		parts := strings.Split(t, "-")
+		if len(parts) > 2 {
+			return false
+		}
+		for _, part := range parts {
+			if n, err := strconv.Atoi(strings.TrimSpace(part)); err != nil || n != 0 {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 var xmuxKeys = map[string]string{
@@ -264,47 +391,18 @@ func xhttpOpts(x *object) map[string]any {
 	opts["path"] = path
 	host, mode := x.str("host"), x.str("mode")
 
-	// Without a pool mihomo opens a connection per session, where Xray applies
-	// its xmux defaults; a CDN in front then cuts a long upload. So a profile
-	// with no xmux gets Xray's defaults spelled out.
-	reuse := map[string]any{
-		"max-concurrency":     "16-32",
-		"max-connections":     "0",
-		"c-max-reuse-times":   "0",
-		"h-max-request-times": "600-900",
-		"h-max-reusable-secs": "1800-3000",
-		"h-keep-alive-period": 0,
-	}
-	if x.has("extra") {
+	reuse := xrayPool()
+	if _, ok := x.get("extra"); ok {
 		e := x.obj("extra")
-		// Throne repeats host and mode inside extra.
-		same := func(key, top string) string {
-			if !e.has(key) {
-				return top
-			}
-			v := e.str(key)
-			if top != "" && v != top {
-				e.fail(key, say.Errorf("extra.%s %q contradicts %q", key, v, top))
-			}
-			return v
+		host, mode = sameInExtra(e, "host", host), sameInExtra(e, "mode", mode)
+		for key, value := range xhttpExtras(e) {
+			opts[key] = value
 		}
-		host, mode = same("host", host), same("mode", mode)
-		for from, to := range xhttpExtra {
-			if e.has(from) {
-				opts[to] = e.scalar(from)
-			}
-		}
-		if e.has("xmux") {
-			m := e.obj("xmux")
-			// A partly set xmux turns the defaults of its other keys off in Xray.
-			reuse = map[string]any{}
-			for from, to := range xmuxKeys {
-				if m.has(from) {
-					reuse[to] = fmt.Sprint(m.scalar(from))
-				}
-			}
-			if m.has("hKeepAlivePeriod") {
-				reuse["h-keep-alive-period"] = m.num("hKeepAlivePeriod")
+		reuse = xhttpReuse(e)
+		if _, ok := e.get("downloadSettings"); ok {
+			opts["download-settings"] = xhttpDownload(e.obj("downloadSettings"), opts)
+			if mode == "stream-one" {
+				e.fail("downloadSettings", say.New("cannot be used in the stream-one mode"))
 			}
 		}
 	}
@@ -316,6 +414,173 @@ func xhttpOpts(x *object) map[string]any {
 	}
 	opts["reuse-settings"] = reuse
 	return opts
+}
+
+// xrayPool is what Xray does with no xmux. Without a pool mihomo opens a
+// connection per session; a CDN in front then cuts a long upload. So a profile
+// with no xmux gets Xray's defaults spelled out.
+func xrayPool() map[string]any {
+	return map[string]any{
+		"max-concurrency":     "16-32",
+		"max-connections":     "0",
+		"c-max-reuse-times":   "0",
+		"h-max-request-times": "600-900",
+		"h-max-reusable-secs": "1800-3000",
+		"h-keep-alive-period": 0,
+	}
+}
+
+// sameInExtra reads host or mode, which Throne repeats inside extra.
+func sameInExtra(e *object, key, top string) string {
+	if !e.has(key) {
+		return top
+	}
+	v := e.str(key)
+	if top != "" && v != top {
+		e.fail(key, say.Errorf("extra.%s %q contradicts %q", key, v, top))
+	}
+	return v
+}
+
+// xhttpServerOnly are the keys of extra only a server reads. Panels hand the
+// client the server's whole extra; Xray's client ignores them too.
+var xhttpServerOnly = []string{"scStreamUpServerSecs", "scMaxBufferedPosts", "noSSEHeader", "serverMaxHeaderBytes"}
+
+// xhttpExtras reads the plain keys of extra, under the names of the core.
+func xhttpExtras(e *object) map[string]any {
+	opts := map[string]any{}
+	for _, key := range xhttpServerOnly {
+		if e.has(key) {
+			e.scalar(key)
+		}
+	}
+	for from, to := range xhttpExtra {
+		if !e.has(from) {
+			continue
+		}
+		if from == "noGRPCHeader" {
+			opts[to] = e.boolean(from)
+			continue
+		}
+		v := e.scalar(from)
+		if rangeKeys[from] && !isRange(v) {
+			e.fail(from, say.New("expected a number or a range like 100-1000"))
+			continue
+		}
+		// Xray reads a zero here as its default; the core refuses it or
+		// pads with nothing.
+		if zeroMeansDefault[from] && isZero(v) {
+			continue
+		}
+		if rangeKeys[from] {
+			v = canonicalRange(v)
+		}
+		opts[to] = v
+	}
+	return opts
+}
+
+// xhttpReuse reads xmux, the connection pool.
+func xhttpReuse(e *object) map[string]any {
+	if !e.has("xmux") {
+		return xrayPool()
+	}
+	m := e.obj("xmux")
+	// A partly set xmux turns the defaults of its other keys off in
+	// Xray; one with nothing but zeros keeps them.
+	set := map[string]any{}
+	for from, to := range xmuxKeys {
+		if !m.has(from) {
+			continue
+		}
+		v := m.scalar(from)
+		if !isRange(v) {
+			m.fail(from, say.New("expected a number or a range like 100-1000"))
+			continue
+		}
+		set[to] = fmt.Sprint(v)
+	}
+	if m.has("hKeepAlivePeriod") {
+		set["h-keep-alive-period"] = m.num("hKeepAlivePeriod")
+	}
+	for _, v := range set {
+		if !isZero(v) {
+			return set
+		}
+	}
+	return xrayPool()
+}
+
+// paddingDefaults are the values Xray uses for the padding keys left out.
+var paddingDefaults = map[string]any{
+	"x-padding-bytes":     "100-1000",
+	"x-padding-obfs-mode": false,
+	"x-padding-key":       "x_padding",
+	"x-padding-header":    "X-Padding",
+	"x-padding-placement": "queryInHeader",
+	"x-padding-method":    "repeat-x",
+}
+
+// xhttpDownload reads downloadSettings: the server and the stream the download
+// half of a connection takes. upload is what was read of the upload half.
+//
+// In Xray this is a stream of its own that takes nothing from the upload half,
+// while the core fills what is left out from there. So every key is written,
+// the empty ones too: an upload over REALITY would otherwise turn a download
+// over plain TLS into REALITY.
+func xhttpDownload(d *object, upload map[string]any) map[string]any {
+	p := map[string]any{
+		"server": d.str("address"), "port": d.num("port"),
+		"tls": false, "servername": "", "alpn": []string{}, "client-fingerprint": "",
+		"skip-cert-verify": false, "name-cert-verify": "",
+		"reality-opts": map[string]any{"public-key": ""},
+	}
+	if p["server"] == "" {
+		d.fail("address", say.New("is missing"))
+	}
+	if !validPort(p["port"]) {
+		d.fail("port", say.Errorf("server port %v is not a port", p["port"]))
+	}
+	if network := d.str("network"); network != "xhttp" {
+		d.fail("network", say.Errorf("transport %q is not supported", network))
+	}
+	xraySecurity(d, p)
+	d.skipEmpty()
+
+	path, host, reuse := "", "", xrayPool()
+	if d.has("xhttpSettings") {
+		x := d.obj("xhttpSettings")
+		path, host = x.str("path"), x.str("host")
+		// The mode is that of the upload; a download has only one.
+		mode := x.str("mode")
+		if _, ok := x.get("extra"); ok {
+			e := x.obj("extra")
+			host = sameInExtra(e, "host", host)
+			sameInExtra(e, "mode", mode)
+			// The core pads both halves alike. The other keys are about
+			// sending, which this half does not do.
+			extras := xhttpExtras(e)
+			for from, to := range xhttpExtra {
+				ours, isPadding := paddingDefaults[to]
+				value, has := extras[to]
+				if !isPadding || !has {
+					continue
+				}
+				if set, ok := upload[to]; ok {
+					ours = set
+				}
+				if value != ours {
+					e.fail(from, say.New("differs from the upload, and the core has one value for both"))
+				}
+			}
+			reuse = xhttpReuse(e)
+		}
+	}
+	if path == "" {
+		path = "/"
+	}
+	p["path"], p["host"], p["reuse-settings"] = path, host, reuse
+	return p
 }
 
 func singTLS(o *object, p map[string]any) {
@@ -394,6 +659,25 @@ func (o *object) get(key string) (any, bool) {
 	return v, ok && v != nil
 }
 
+// skipEmpty passes over the keys that say nothing: null, false, "", [] or {}.
+// In a profile of Xray that is the same as leaving the key out.
+func (o *object) skipEmpty() {
+	for key, value := range o.fields {
+		switch v := value.(type) {
+		case nil:
+			o.read[key] = true
+		case bool:
+			o.read[key] = o.read[key] || !v
+		case string:
+			o.read[key] = o.read[key] || v == ""
+		case []any:
+			o.read[key] = o.read[key] || len(v) == 0
+		case map[string]any:
+			o.read[key] = o.read[key] || len(v) == 0
+		}
+	}
+}
+
 func (o *object) str(key string) string {
 	v, ok := o.get(key)
 	if !ok {
@@ -404,6 +688,23 @@ func (o *object) str(key string) string {
 		o.fail(key, say.New("expected a string"))
 	}
 	return s
+}
+
+func (o *object) strOrInt(key string) string {
+	v, ok := o.get(key)
+	if !ok {
+		return ""
+	}
+	switch t := v.(type) {
+	case string:
+		return t
+	case float64:
+		if t == float64(int(t)) {
+			return strconv.Itoa(int(t))
+		}
+	}
+	o.fail(key, say.New("expected a string or whole number"))
+	return ""
 }
 
 func (o *object) num(key string) int {
@@ -538,7 +839,7 @@ var allowed = map[string]any{
 		"path": nil, "headers": map[string]any{"Host": nil},
 		"max-early-data": nil, "early-data-header-name": nil,
 	},
-	"reality-opts": map[string]any{"public-key": nil, "short-id": nil, "support-x25519mlkem768": nil},
+	"reality-opts": allowedReality,
 	"grpc-opts":    map[string]any{"grpc-service-name": nil},
 	"xhttp-opts": map[string]any{
 		"path": nil, "host": nil, "mode": nil,
@@ -546,11 +847,22 @@ var allowed = map[string]any{
 		"x-padding-header": nil, "x-padding-placement": nil, "x-padding-method": nil,
 		"uplink-http-method": nil, "uplink-data-placement": nil, "uplink-data-key": nil,
 		"sc-max-each-post-bytes": nil, "sc-min-posts-interval-ms": nil, "no-grpc-header": nil,
-		"reuse-settings": map[string]any{
-			"max-concurrency": nil, "max-connections": nil, "c-max-reuse-times": nil,
-			"h-max-request-times": nil, "h-max-reusable-secs": nil, "h-keep-alive-period": nil,
+		"reuse-settings": allowedReuse,
+		"download-settings": map[string]any{
+			"server": nil, "port": nil, "path": nil, "host": nil,
+			"tls": nil, "servername": nil, "alpn": nil, "client-fingerprint": nil,
+			"skip-cert-verify": nil, "name-cert-verify": nil,
+			"reality-opts":   allowedReality,
+			"reuse-settings": allowedReuse,
 		},
 	},
+}
+
+var allowedReality = map[string]any{"public-key": nil, "short-id": nil, "support-x25519mlkem768": nil, "client-version": nil}
+
+var allowedReuse = map[string]any{
+	"max-concurrency": nil, "max-connections": nil, "c-max-reuse-times": nil,
+	"h-max-request-times": nil, "h-max-reusable-secs": nil, "h-keep-alive-period": nil,
 }
 
 var serverTypes = map[string]bool{"vless": true, "tuic": true, "hysteria2": true, "trojan": true, "ss": true, "vmess": true}
@@ -569,7 +881,44 @@ func Check(s Server) error {
 	if !validPort(s.Proxy["port"]) {
 		return say.Errorf("server port %v is not a port", s.Proxy["port"])
 	}
-	return checkKeys("", s.Proxy, allowed)
+	if err := checkKeys("", s.Proxy, allowed); err != nil {
+		return err
+	}
+	download := fieldsOf(s.Proxy["xhttp-opts"])["download-settings"]
+	for _, proxy := range []any{s.Proxy, download} {
+		opts := fieldsOf(fieldsOf(proxy)["reality-opts"])
+		if version, has := opts["client-version"]; has && !validClientVersion(version) {
+			return say.Errorf("REALITY client version %q is not three numbers like 26.12.31", fmt.Sprint(version))
+		}
+	}
+	return nil
+}
+
+func fieldsOf(v any) map[string]any {
+	m, _ := v.(map[string]any)
+	return m
+}
+
+// validClientVersion: a version of Xray the core can report, three numbers up
+// to 255. Empty is the core's own.
+func validClientVersion(v any) bool {
+	text, isText := v.(string)
+	return isText && (text == "" || clientVersion(text) != nil)
+}
+
+func clientVersion(text string) []uint64 {
+	var version []uint64
+	for _, part := range strings.Split(text, ".") {
+		n, err := strconv.ParseUint(part, 10, 8)
+		if err != nil {
+			return nil
+		}
+		version = append(version, n)
+	}
+	if len(version) != 3 {
+		return nil
+	}
+	return version
 }
 
 // validPort: a whole number from 1 to 65535, as JSON or this package writes it.

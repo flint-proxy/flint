@@ -6,8 +6,8 @@ import (
 
 	"github.com/metacubex/mihomo/adapter"
 
-	"github.com/oviron/flint/internal/compile"
-	"github.com/oviron/flint/internal/ingest"
+	"github.com/flint-proxy/flint/internal/compile"
+	"github.com/flint-proxy/flint/internal/ingest"
 )
 
 // Every kind of server the importer writes has to be one the core takes: a
@@ -24,12 +24,32 @@ func TestTheCoreTakesWhatTheImporterWrites(t *testing.T) {
 	} else {
 		_ = proxy.Close()
 	}
+	reality, _, _ := ingest.ParseAll("proxies:\n  - {name: r, type: vless, server: r.example, port: 443, uuid: 11111111-2222-3333-4444-555555555555, tls: true, servername: cover.example, client-fingerprint: chrome, reality-opts: {public-key: 3Vc1vBHa3AP1gEhQb0zJdzLPpGhy2RK4n5eCoR9dSUk, short-id: ab12, client-version: 26.12.31}}\n")
+	if len(reality) != 1 {
+		t.Fatal("the REALITY proxy with client-version was not read")
+	}
+	if proxy, err := adapter.ParseProxy(compile.Proxy(reality[0])); err != nil {
+		t.Errorf("the core refuses a REALITY proxy with client-version: %v", err)
+	} else {
+		_ = proxy.Close()
+	}
 	xray, _, _ := ingest.ParseAll(`[{"protocol":"vless","tag":"xr","settings":{"vnext":[{"address":"x.example","port":443,"users":[{"id":"11111111-2222-3333-4444-555555555555","encryption":"none","flow":"xtls-rprx-vision"}]}]},"streamSettings":{"network":"tcp","security":"reality","realitySettings":{"fingerprint":"qq","publicKey":"3Vc1vBHa3AP1gEhQb0zJdzLPpGhy2RK4n5eCoR9dSUk","serverName":"cover.example","shortId":"ab12","show":false,"spiderX":"/"}}}]`)
 	if len(xray) != 1 {
 		t.Fatal("the Xray outbound array was not read")
 	}
 	if proxy, err := adapter.ParseProxy(compile.Proxy(xray[0])); err != nil {
 		t.Errorf("the core refuses a proxy read from an Xray array: %v", err)
+	} else {
+		_ = proxy.Close()
+	}
+	// The two halves of XHTTP with different security: the core must not take
+	// the REALITY of the upload for a download over TLS.
+	split, err := ingest.FromThrone(`{"protocol":"vless","tag":"split","settings":{"address":"up.example","port":443,"id":"11111111-2222-3333-4444-555555555555"},"streamSettings":{"network":"xhttp","security":"reality","realitySettings":{"fingerprint":"chrome","publicKey":"3Vc1vBHa3AP1gEhQb0zJdzLPpGhy2RK4n5eCoR9dSUk","serverName":"cover.example"},"xhttpSettings":{"path":"/x","extra":{"downloadSettings":{"address":"down.example","port":80,"network":"xhttp","security":"none","xhttpSettings":{"path":"/x"}}}}}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if proxy, err := adapter.ParseProxy(compile.Proxy(split)); err != nil {
+		t.Errorf("the core refuses a separate download: %v", err)
 	} else {
 		_ = proxy.Close()
 	}
@@ -41,6 +61,7 @@ func TestTheCoreTakesWhatTheImporterWrites(t *testing.T) {
 		"vless://11111111-2222-3333-4444-555555555555@a.example:443?type=ws&security=tls&sni=a.example&path=%2Fws%3Fed%3D2048&host=a.example&fp=firefox#ws",
 		"vless://11111111-2222-3333-4444-555555555555@a.example:443?type=grpc&security=tls&sni=a.example&serviceName=svc#grpc",
 		"vless://11111111-2222-3333-4444-555555555555@a.example:443?type=xhttp&security=reality&pbk=3Vc1vBHa3AP1gEhQb0zJdzLPpGhy2RK4n5eCoR9dSUk&sni=a.example&path=%2Fx&mode=packet-up#xhttp",
+		"vless://11111111-2222-3333-4444-555555555555@a.example:443?type=xhttp&security=reality&pbk=3Vc1vBHa3AP1gEhQb0zJdzLPpGhy2RK4n5eCoR9dSUk&sni=a.example&path=%2Fx&mode=packet-up&x_padding_bytes=100-1000&no_grpc_header=1&sc_max_each_post_bytes=500000&sc_min_posts_interval_ms=0&max_concurrency=8&keep_alive_period=15#xhttp-aliases",
 		"trojan://password@tr.example:443?security=tls&sni=tr.example&type=ws&path=%2Ft#trojan",
 		"hysteria2://password@h.example:8443?sni=h.example&insecure=1&obfs=salamander&obfs-password=pw#hy2",
 		"tuic://11111111-2222-3333-4444-555555555555:password@t.example:443?congestion_control=bbr&udp_relay_mode=native&alpn=h3&sni=t.example#tuic",
@@ -59,4 +80,25 @@ func TestTheCoreTakesWhatTheImporterWrites(t *testing.T) {
 		}
 		_ = proxy.Close()
 	}
+}
+
+func TestThroughNormalizesJSONFloat64Numbers(t *testing.T) {
+	// Simulates json.Unmarshal of helper.CoreDelay.Proxy containing float64(1000000).
+	proxy := map[string]any{
+		"name":    "xhttp-json",
+		"type":    "vless",
+		"server":  "a.example",
+		"port":    float64(443),
+		"uuid":    "11111111-2222-3333-4444-555555555555",
+		"network": "xhttp",
+		"xhttp-opts": map[string]any{
+			"path":                   "/",
+			"sc-max-each-post-bytes": float64(1000000),
+		},
+	}
+	p, err := parseProxy(proxy)
+	if err != nil {
+		t.Fatalf("the core refused normalized proxy: %v", err)
+	}
+	_ = p.Close()
 }

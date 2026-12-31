@@ -61,6 +61,14 @@ final class Model {
     /// Where updating stands: a newer release, a check or an install on its way.
     private(set) var update = UpdateState()
 
+    /// Where crash reports and statistics stand; not enabled until the engine says.
+    private(set) var telemetry = TelemetryState()
+    /// A send or a discard of the kept crashes is on its way; every banner reads it.
+    private(set) var crashesBusy = false
+
+    /// The cores to choose from; nil where the host offers none.
+    private(set) var cores: CoresState?
+
     var selectedServer: Server? { view.servers.first { $0.id == view.selected } }
 
     /// What waits for a reply, by the ID of its message.
@@ -84,6 +92,8 @@ final class Model {
     /// What the engine keeps beside the model.
     fileprivate struct AppInfo: Decodable {
         var update: UpdateState? = nil
+        var telemetry: TelemetryState? = nil
+        var cores: CoresState? = nil
     }
 
     fileprivate struct Snapshot: Decodable {
@@ -116,6 +126,14 @@ final class Model {
         }
         if let update = event.app?.update, update != self.update {
             self.update = update
+            NotificationCenter.default.post(name: .modelChanged, object: self)
+        }
+        if let telemetry = event.app?.telemetry, telemetry != self.telemetry {
+            self.telemetry = telemetry
+            NotificationCenter.default.post(name: .modelChanged, object: self)
+        }
+        if let cores = event.app?.cores, cores != self.cores {
+            self.cores = cores
             NotificationCenter.default.post(name: .modelChanged, object: self)
         }
         if let snapshot = event.model { take(snapshot) }
@@ -176,7 +194,7 @@ final class Model {
     /// what runs, "do" for the rest, "aside" for quick reads beside the
     /// changes, "subscription" for what waits for a provider. A quiet
     /// request's error goes to done alone.
-    private func request(_ line: String, _ request: [String: String], quiet: Bool = false, then done: ((Reply) -> Void)? = nil) {
+    private func request(_ line: String, _ request: [String: Any], quiet: Bool = false, then done: ((Reply) -> Void)? = nil) {
         send(line, ["request": request, "quiet": quiet], then: done)
     }
 
@@ -256,6 +274,10 @@ final class Model {
         for id in servers { request("do", ["op": "remove", "server": id]) }
     }
 
+    func setGroup(_ group: String, servers: [String]) {
+        request("do", ["op": "setGroup", "servers": servers, "group": group])
+    }
+
     func importServers(_ text: String, then done: @escaping (ImportResult?, String?) -> Void) {
         request("do", ["op": "import", "text": text], quiet: true) { done($0.imported, $0.error) }
     }
@@ -318,6 +340,63 @@ final class Model {
     /// quits for that. Nil is no error.
     func installUpdate(then done: @escaping (String?) -> Void) { send("installUpdate") { done($0.error) } }
 
+    /// Chooses the core of a line, downloading it first when it is not here:
+    /// the reply comes once it is chosen, which can take a while. Nil is no error.
+    func useCore(_ line: String, then done: @escaping (String?) -> Void) {
+        send("useCore", ["text": line]) { done($0.error) }
+    }
+
+    /// Downloads the newest build of a line; it runs from the next start.
+    /// Nil is no error.
+    func updateCore(_ line: String, then done: @escaping (String?) -> Void) {
+        send("updateCore", ["text": line]) { done($0.error) }
+    }
+
+    /// Deletes a downloaded core that is not chosen, or, for the built-in
+    /// line, goes back to the one the app carries; nil is no error.
+    func removeCore(_ line: String, then done: @escaping (String?) -> Void) {
+        send("removeCore", ["text": line]) { done($0.error) }
+    }
+
+    /// Sets the given switches; the first answer marks the question answered.
+    /// A switch left nil stays as it is.
+    func setConsent(crashes: Bool? = nil, stats: Bool? = nil, then done: ((String?) -> Void)? = nil) {
+        var fields: [String: Any] = [:]
+        if let crashes { fields["crashes"] = crashes }
+        if let stats { fields["stats"] = stats }
+        send("consent", fields) { reply in
+            NotificationCenter.default.post(name: .modelChanged, object: self)
+            done?(reply.error)
+        }
+    }
+
+    /// Sends the crashes kept on this computer, once, whatever the switch.
+    func sendCrashes(then done: ((String?) -> Void)? = nil) {
+        crashesBusy = true
+        send("sendCrashes") { [self] reply in
+            crashesBusy = false
+            NotificationCenter.default.post(name: .modelChanged, object: self)
+            done?(reply.error)
+        }
+    }
+
+    func discardCrashes(then done: ((String?) -> Void)? = nil) {
+        crashesBusy = true
+        send("discardCrashes") { [self] reply in
+            crashesBusy = false
+            NotificationCenter.default.post(name: .modelChanged, object: self)
+            done?(reply.error)
+        }
+    }
+
+    /// Deletes the reports and events that wait to be sent.
+    func clearTelemetry() { send("clearTelemetry") { _ in NotificationCenter.default.post(name: .modelChanged, object: self) } }
+
+    /// Sends the person's message, with the end of the log when asked; nil is no error.
+    func report(_ text: String, log: Bool, then done: @escaping (String?) -> Void) {
+        send("report", ["text": text, "on": log]) { done($0.error) }
+    }
+
     func removeSubscription(_ name: String) { request("do", ["op": "subRemove", "name": name]) }
 }
 
@@ -343,6 +422,59 @@ struct UpdateState: Decodable, Equatable {
     /// This copy puts the new one in its place; otherwise its page is opened.
     var canInstall = false
     var installing = false
+    var error: String? = nil
+}
+
+/// Where crash reports and statistics stand, as internal/telemetry keeps it.
+struct TelemetryState: Decodable, Equatable {
+    /// This build can send; when not, the window never asks.
+    var enabled = false
+    var asked = false
+    var crashes = false
+    var stats = false
+    /// Crashes kept on this computer, newest first.
+    var pending: [TelemetryCrash]? = nil
+    var queued = 0
+    var privacy = ""
+}
+
+struct TelemetryCrash: Decodable, Equatable {
+    var id = ""
+    var process = ""
+    var kind = ""
+    var time: Int64 = 0
+    var summary = ""
+}
+
+/// The cores to choose from, as internal/cores keeps them.
+struct CoresState: Decodable, Equatable {
+    /// The line the person chose.
+    var selected = ""
+    /// The line the next start runs: the chosen one once it is downloaded,
+    /// the built-in one until then.
+    var active = ""
+    /// A release copy: it can download the lines it does not carry.
+    var canDownload = false
+    var lines: [CoreLine] = []
+}
+
+struct CoreLine: Decodable, Equatable {
+    /// The line of cores: "compat", which is mihomo, or "concord".
+    var id = ""
+    var builtIn: Bool? = nil
+    /// A downloaded build is here; of the built-in line, it runs in place of
+    /// the app's own.
+    var downloaded: Bool? = nil
+    /// The version of a newer build that can be downloaded.
+    var update: String? = nil
+    /// The version of the core; "" for a moment at start.
+    var mihomo = ""
+    /// "ready", "absent" or "downloading".
+    var state = ""
+    /// While downloading, from 0 to 1.
+    var progress: Double? = nil
+    var size: Int64? = nil
+    /// Why the last download failed, until the next try.
     var error: String? = nil
 }
 

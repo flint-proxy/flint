@@ -22,7 +22,7 @@ func (s *Supervisor) coreCommand(tunnel bool) (*exec.Cmd, error) {
 		}
 	} else {
 		// The files of a core that runs as the user are the user's.
-		home = filepath.Join(home, "user")
+		home = userHome(home)
 		if err := os.MkdirAll(home, 0o700); err != nil {
 			return nil, err
 		}
@@ -39,12 +39,20 @@ func (s *Supervisor) coreCommand(tunnel bool) (*exec.Cmd, error) {
 			credential = &syscall.Credential{Uid: uint32(s.UserUID), Gid: uint32(gid), NoSetGroups: true}
 		}
 	}
-	cmd := exec.Command(s.CorePath, "-home", home)
+	cmd := exec.Command(s.started, "-home", home)
 	if credential != nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Credential: credential}
 	}
 	return cmd, nil
 }
+
+// userHome is where a core that runs as the user keeps its files: a folder
+// of its own under the supervisor's.
+func userHome(home string) string { return filepath.Join(home, "user") }
+
+// LocalCoreCrashLog is the crash file of the core the app runs for the
+// proxy modes with home as RunLocal's: it runs as the user, in userHome.
+func LocalCoreCrashLog(home string) string { return CoreCrashLog(userHome(home)) }
 
 // passVerdicts hands the core the pipe it answers on: the child sees it as
 // descriptor 3.

@@ -9,9 +9,9 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/store"
-	"github.com/oviron/flint/internal/update"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/update"
 )
 
 // autostartPath is the entry that starts Flint when the person signs in, as

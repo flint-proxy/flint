@@ -5,8 +5,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // A package upgrade replaces the programs under a running Flint and restarts
@@ -101,7 +101,9 @@ func (h *host) restart(path string) {
 // Flint is told.
 func (h *host) keepOn() {
 	s := h.model.Snapshot()
-	if s.Loaded && s.HelperReady && !s.Busy {
+	// A helper that waits to be installed again with the chosen core is
+	// current all the same: an off there is the person's.
+	if s.Loaded && (s.HelperReady || s.Status.CorePending) && !s.Busy {
 		h.on.Store(s.Status.Running || s.Status.Blocked)
 	}
 }

@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/oviron/flint/internal/compile"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/compile"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // Sharing the tunnel on Linux. The system shares its connection by itself:

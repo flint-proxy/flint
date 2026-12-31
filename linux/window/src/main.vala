@@ -59,7 +59,7 @@ public class Flint.App : Adw.Application {
                 if (page != "") {
                     window.show_page (page);
                 }
-                window.present ();
+                window.present_window ();
             } else if (page != "") {
                 // Still waiting for the first state: one window, one socket.
                 pending_page = page;
@@ -127,7 +127,7 @@ public class Flint.App : Adw.Application {
             if (pending_token != "") {
                 window.set_startup_id (pending_token);
             }
-            window.present ();
+            window.present_window ();
             release ();
         });
         // The host takes the window for one from its hello on, and may ask
@@ -173,6 +173,19 @@ public class Flint.App : Adw.Application {
                 this.quit ();
             }
         });
+    }
+
+    public override void startup () {
+        base.startup ();
+        // A Wayland desktop without the settings portal, as sway or a bare
+        // compositor, tells GTK no resolution: gtk-xft-dpi stays -1, and
+        // libadwaita, which sizes its columns in sp from it, shrinks every
+        // page of Settings to its narrowest. Text is drawn at 96 dpi then,
+        // so the columns are given the same.
+        var settings = Gtk.Settings.get_default ();
+        if (settings != null && settings.gtk_xft_dpi <= 0) {
+            settings.gtk_xft_dpi = 96 * 1024;
+        }
     }
 
     public override void shutdown () {

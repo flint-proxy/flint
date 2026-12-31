@@ -7,19 +7,20 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/oviron/flint/internal/compile"
+	"github.com/flint-proxy/flint/internal/compile"
 
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/ingest"
-	"github.com/oviron/flint/internal/policy"
-	"github.com/oviron/flint/internal/say"
-	"github.com/oviron/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/ingest"
+	"github.com/flint-proxy/flint/internal/policy"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/store"
 )
 
 // Server is a stored server as a front end shows it: no credentials.
@@ -245,6 +246,97 @@ func remove(state *store.State, id string) error {
 		state.Selected = ""
 	}
 	state.Servers = kept
+	return nil
+}
+
+// SetGroup moves manual servers to group (empty string returns them to
+// "default"). Server IDs and the selected server are preserved; colliding
+// names in the target group are disambiguated. Subscription-owned servers and
+// subscription group names are refused.
+func SetGroup(st *store.Store, ids []string, group string) error {
+	release, err := st.Hold()
+	if err != nil {
+		return err
+	}
+	defer release()
+	return st.Update(func(state *store.State) error {
+		return setGroup(state, ids, group)
+	})
+}
+
+func setGroup(state *store.State, ids []string, group string) error {
+	if len(ids) == 0 {
+		return say.New("no servers selected")
+	}
+	target := strings.TrimSpace(group)
+	if target == "" {
+		target = "default"
+	}
+	isSub := func(name string) bool {
+		for _, sub := range state.Subscriptions {
+			if sub.Name == name {
+				return true
+			}
+		}
+		return false
+	}
+	if isSub(target) {
+		return say.Errorf("group %q belongs to a subscription", target)
+	}
+
+	seen := make(map[string]bool, len(ids))
+	order := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			order = append(order, id)
+		}
+	}
+	if len(order) == 0 {
+		return say.New("no servers selected")
+	}
+
+	byID := make(map[string]int, len(state.Servers))
+	for i, e := range state.Servers {
+		byID[e.ID] = i
+	}
+	for _, id := range order {
+		idx, ok := byID[id]
+		if !ok {
+			return say.New("no such server")
+		}
+		if isSub(state.Servers[idx].Group) {
+			return say.New("servers from a subscription cannot be moved")
+		}
+	}
+
+	taken := make(map[string]bool)
+	for _, e := range state.Servers {
+		if e.Group == target {
+			taken[e.Name] = true
+		}
+	}
+
+	for _, id := range order {
+		idx := byID[id]
+		e := &state.Servers[idx]
+		if e.Group == target {
+			continue
+		}
+		name := e.Name
+		if taken[name] {
+			for n := 2; ; n++ {
+				candidate := fmt.Sprintf("%s (%d)", e.Name, n)
+				if !taken[candidate] {
+					name = candidate
+					break
+				}
+			}
+		}
+		e.Group = target
+		e.Name = name
+		taken[name] = true
+	}
 	return nil
 }
 
@@ -569,8 +661,12 @@ func RememberCountry(st *store.Store, id, country string, answered bool) {
 // errNotFound leaves the state as it was.
 var errNotFound = say.New("no such server")
 
-// runCore measures the delay of a server with the core binary that ships
-// next to this program.
+// ChosenCore, when set, names the core to measure with where this process
+// runs no supervisor of its own, as in the command line.
+var ChosenCore func() string
+
+// runCore measures the delay of a server with the chosen core, or the one
+// that ships next to this program.
 func runCore(mode string, server ingest.Server, url string) (int, error) {
 	reply, err := callCore(mode, server, url)
 	return reply.Delay, err
@@ -593,7 +689,16 @@ func callCore(mode string, server ingest.Server, url string) (helper.CoreReply, 
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), helper.DelayTimeout+5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(self), CoreName), mode)
+	// The core the person chose, as the app runs it; the one beside this
+	// program where nothing chooses, as in the command line.
+	core := helper.LocalCorePath()
+	if core == "" && ChosenCore != nil {
+		core = ChosenCore()
+	}
+	if core == "" {
+		core = filepath.Join(filepath.Dir(self), CoreName)
+	}
+	cmd := exec.CommandContext(ctx, core, mode)
 	hide(cmd)
 	// The server goes in through stdin: its credentials stay out of the process list.
 	cmd.Stdin = bytes.NewReader(request)

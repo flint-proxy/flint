@@ -1,0 +1,298 @@
+name: core-release
+
+# A core-API.SERIAL tag builds both cores, mihomo and Concord, for every system and
+# signs and publishes them as a release of their own, which Flint downloads its cores from
+# (internal/cores). Started by hand it builds and checks them and publishes nothing. The tag is what scripts/cores.sh release says. The release
+# is never the latest one: copies of Flint follow that for their own updates.
+# The release keys are secrets of the core-signing environment, which only the
+# core-* and v* tags may use, and one job here reads them.
+on:
+  push:
+    tags: ['core-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The patch release too: the runners' cached Go may lag behind a security fix.
+  GO_VERSION: '1.27.5'
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { runner: macos-26, systems: darwin/arm64 }
+          - { runner: ubuntu-24.04, systems: linux/amd64 windows/amd64 }
+          - { runner: ubuntu-24.04-arm, systems: linux/arm64 windows/arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: The tag is the release the source stands at
+        if: github.ref_type == 'tag'
+        run: |
+          want="core-$(scripts/cores.sh release)"
+          if [ "$GITHUB_REF_NAME" != "$want" ]; then
+            echo "::error::the source stands at $want, not $GITHUB_REF_NAME"; exit 1
+          fi
+      - name: Build
+        env:
+          SYSTEMS: ${{ matrix.systems }}
+        run: |
+          for system in $SYSTEMS; do
+            scripts/cores.sh build "${system%/*}" "${system#*/}" out release
+          done
+          scripts/cores.sh check out
+          ls -l out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cores-${{ matrix.runner }}
+          path: out/*
+          if-no-files-found: error
+
+  # Concord at the revision internal/cores/lines/concord.json pins, built as
+  # Concord's own release builds it.
+  concord:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-26, system: darwin/arm64 }
+          - { runner: windows-latest, system: windows/amd64, msvc: x64 }
+          - { runner: windows-11-arm, system: windows/arm64, msvc: arm64 }
+          - runner: ubuntu-24.04
+            system: linux/amd64
+            musl: x86_64-unknown-linux-musl
+            sha256: faeaf3c7c377cb4351490988d9a1c8fed7d403a5b8066e5103af5d4dd96450fe
+          - runner: ubuntu-24.04
+            system: linux/arm64
+            musl: aarch64-unknown-linux-musl
+            sha256: 7bf54ef24ecbca3f418e6b74ddc055e3a23b2cbf31ffc0b9a25775189df344ad
+    name: concord (${{ matrix.system }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: flint
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: The pinned revision
+        id: pin
+        run: |
+          for name in repository revision; do
+            echo "$name=$(jq -er ".$name" flint/internal/cores/lines/concord.json | tr -d '\r')" >> "$GITHUB_OUTPUT"
+          done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.pin.outputs.repository }}
+          ref: ${{ steps.pin.outputs.revision }}
+          path: concord
+          persist-credentials: false
+      # The certificate authorities the core carries, pinned by Concord.
+      - run: bash concord/tool/fetch_ca_bundle.sh
+      - name: Install the musl toolchain
+        if: matrix.musl
+        env:
+          TARGET: ${{ matrix.musl }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          (cd concord && rustup target add "$TARGET")
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o tools.tar.xz "https://github.com/cross-tools/musl-cross/releases/download/20261001/$TARGET.tar.xz"
+          echo "$SHA256  tools.tar.xz" | sha256sum -c -
+          tar -xf tools.tar.xz
+          echo "$PWD/$TARGET/bin" >> "$GITHUB_PATH"
+          key=${TARGET//-/_}
+          {
+            echo "CC_$key=$TARGET-gcc"
+            echo "CXX_$key=$TARGET-g++"
+            echo "AR_$key=$TARGET-ar"
+            echo "BINDGEN_EXTRA_CLANG_ARGS_$key=--sysroot=$PWD/$TARGET/$TARGET/sysroot"
+            echo "CARGO_TARGET_${key^^}_LINKER=$TARGET-gcc"
+          } >> "$GITHUB_ENV"
+      - name: Load the MSVC environment
+        if: matrix.msvc
+        shell: pwsh
+        env:
+          ARCH: ${{ matrix.msvc }}
+        run: |
+          if ($env:ARCH -eq 'x64') {
+            choco install nasm --no-progress -y
+            'C:\Program Files\NASM' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          } else {
+            'C:\Program Files\LLVM\bin' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          }
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" $env:ARCH && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { "$($Matches[1])=$($Matches[2])" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV }
+          }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          'LIBCLANG_PATH=C:\Program Files\LLVM\bin' | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Build
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          # Bash puts a link of its own ahead of the linker of MSVC.
+          if [ "$RUNNER_OS" = Windows ]; then PATH="$(dirname "$(command -v cl)"):$PATH"; fi
+          flint/scripts/cores.sh build-concord "${SYSTEM%/*}" "${SYSTEM#*/}" out release concord
+          if [ "$SYSTEM" = darwin/arm64 ]; then
+            cp concord/THIRD_PARTY_NOTICES.md "out/Flint-core-$(flint/scripts/cores.sh release)-concord-THIRD_PARTY_NOTICES.md"
+          fi
+          ls -l out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cores-concord-${{ strategy.job-index }}
+          path: out/*
+          if-no-files-found: error
+
+  # Most cores are built on another system than theirs; here each runs.
+  check:
+    needs: [build, concord]
+    strategy:
+      matrix:
+        runner: [macos-26, ubuntu-24.04, ubuntu-24.04-arm, windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: out
+          merge-multiple: true
+      - run: scripts/cores.sh check out
+      - name: Concord does what Flint asks of a core
+        if: runner.os != 'Windows'
+        run: scripts/cores.sh contract out
+
+  sums:
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: out
+          merge-multiple: true
+      # Two cores for five systems, and the notices of what Concord links.
+      - name: Checksums and notes
+        env:
+          CONCORD: https://github.com/flint-proxy/concord
+        run: |
+          cd out
+          test "$(find . -maxdepth 1 -name "Flint-$GITHUB_REF_NAME-*.gz" | wc -l)" -eq 10
+          test "$(find . -type f | wc -l)" -eq 11
+          sha256sum Flint-core-* > SHA256SUMS && cat SHA256SUMS
+          {
+            echo "Cores for Flint, which downloads them itself: **Settings › System › Core**, or \`flintctl core\`. Flint takes them when they fit its version; the app itself is in the [latest release](https://github.com/flint-proxy/flint/releases/latest)."
+            echo
+            version=$(sed -n "s/^.*  Flint-$GITHUB_REF_NAME-compat-\(.*\)-linux-x64\.gz$/\1/p" SHA256SUMS)
+            echo "- mihomo \`$version\`"
+            version=$(sed -n "s/^.*  Flint-$GITHUB_REF_NAME-concord-\(.*\)-linux-x64\.gz$/\1/p" SHA256SUMS)
+            echo "- Concord \`$version\`, from the [source]($CONCORD) the revision in it names"
+          } > ../notes.md
+          cat ../notes.md
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: out/SHA256SUMS
+      # The sums themselves too, so that anyone can tell which workflow made
+      # the file.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sums
+          path: |
+            out/SHA256SUMS
+            notes.md
+          if-no-files-found: error
+
+  # Apart from the other jobs: nothing but the signing runs beside the keys.
+  sign:
+    needs: sums
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: core-signing
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sums
+          path: sums
+      - run: go build -o sign-release ./cmd/sign-release
+      - name: Sign with both keys
+        env:
+          FLINT_SIGNING_KEY: ${{ secrets.FLINT_SIGNING_KEY }}
+          FLINT_MLDSA65_KEY: ${{ secrets.FLINT_MLDSA65_KEY }}
+        run: ./sign-release sums/out/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signatures
+          path: sums/out/SHA256SUMS.*
+          if-no-files-found: error
+
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cores-*
+          path: out
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sums
+          path: .
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signatures
+          path: out
+      - name: Check what is published
+        run: |
+          cd out
+          sha256sum --strict -c SHA256SUMS
+          test "$(find . -type f | wc -l)" -eq 14
+          test -s SHA256SUMS.sig && test -s SHA256SUMS.mldsa65.sig
+      - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          body_path: notes.md
+          make_latest: false
+          files: out/*
+          fail_on_unmatched_files: true

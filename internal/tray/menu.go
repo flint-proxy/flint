@@ -8,11 +8,11 @@ import (
 	"cmp"
 	"slices"
 
-	"github.com/oviron/flint/internal/agent"
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/bridge"
-	"github.com/oviron/flint/internal/model"
-	"github.com/oviron/flint/l10n"
+	"github.com/flint-proxy/flint/internal/agent"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/bridge"
+	"github.com/flint-proxy/flint/internal/model"
+	"github.com/flint-proxy/flint/l10n"
 )
 
 // State names the icon for a snapshot: off, on, blocked, warning or busy.

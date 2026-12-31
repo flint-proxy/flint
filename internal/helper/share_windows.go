@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // hotspotPrefix is the network Windows gives the private side of Mobile

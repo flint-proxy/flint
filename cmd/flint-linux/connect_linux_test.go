@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/bridge"
-	"github.com/oviron/flint/internal/model"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/bridge"
+	"github.com/flint-proxy/flint/internal/model"
 )
 
 // starter answers as the engine at sign-in: the helper may not answer yet,

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/oviron/flint/internal/compile"
+	"github.com/flint-proxy/flint/internal/compile"
 )
 
 // LinuxShareRuleIndex is the priority of the routing rules that send what

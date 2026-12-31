@@ -8,21 +8,22 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/policy"
-	"github.com/oviron/flint/internal/say"
-	"github.com/oviron/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/policy"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/store"
 )
 
 // Request is one call from a window.
 type Request struct {
-	Op     string `json:"op"`
-	Group  string `json:"group"`
-	Text   string `json:"text"`
-	Server string `json:"server"`
-	Policy string `json:"policy"`
-	Name   string `json:"name"`
+	Op      string   `json:"op"`
+	Group   string   `json:"group"`
+	Text    string   `json:"text"`
+	Server  string   `json:"server"`
+	Servers []string `json:"servers,omitempty"`
+	Policy  string   `json:"policy"`
+	Name    string   `json:"name"`
 	// The lists of a policy, a line per entry, and where the rest goes.
 	Direct string `json:"direct"`
 	Proxy  string `json:"proxy"`
@@ -65,6 +66,11 @@ type Status struct {
 	Share        bool     `json:"share"`
 	ShareTargets []string `json:"shareTargets"`
 	ShareProblem string   `json:"shareProblem"`
+	// CorePending: the helper runs another core than the chosen one; the
+	// tunnel takes the chosen core once the helper is installed again.
+	CorePending bool `json:"corePending,omitempty"`
+	// Core is the core that runs, or that the next start runs.
+	Core *helper.CoreID `json:"core,omitempty"`
 }
 
 // Reply answers a Request.
@@ -92,7 +98,8 @@ type Reply struct {
 func toStatus(s helper.Status, h helper.HelperState) *Status {
 	out := &Status{Installed: h.Installed, Outdated: h.Outdated, Running: s.Running, Captured: s.Captured, Server: s.Server,
 		Policy: s.Policy, Mode: s.Mode, Port: s.Port, LAN: s.LAN, Guard: s.Guard, GuardProblem: s.GuardProblem, Blocked: s.Blocked,
-		Share: s.Share, ShareTargets: append([]string{}, s.ShareTargets...), ShareProblem: s.ShareProblem}
+		Share: s.Share, ShareTargets: append([]string{}, s.ShareTargets...), ShareProblem: s.ShareProblem,
+		CorePending: h.CorePending, Core: s.Core}
 	if !s.Since.IsZero() {
 		out.Since = s.Since.Unix()
 	}
@@ -188,6 +195,14 @@ func Handle(req Request) (out Reply) {
 		}
 	case "remove":
 		if err := app.Remove(st, req.Server); err != nil {
+			return fail(err)
+		}
+	case "setGroup":
+		ids := req.Servers
+		if len(ids) == 0 && req.Server != "" {
+			ids = []string{req.Server}
+		}
+		if err := app.SetGroup(st, ids, req.Group); err != nil {
 			return fail(err)
 		}
 	case "policyImport", "policyWrite":

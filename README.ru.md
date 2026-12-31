@@ -1,18 +1,16 @@
 <div align="center">
 
-<img src="assets/icon-1024.png" alt="Flint" width="128" height="128">
-
-# Flint
+<a href="https://github.com/flint-proxy"><img src="https://raw.githubusercontent.com/flint-proxy/.github/main/brand/banner-flint.jpg" alt="Flint: родной прокси-клиент для macOS, Windows и Linux" width="100%"></a>
 
 **Нативный десктопный прокси-клиент для macOS, Windows и Linux на ядре mihomo.**
 
 [English](README.md) · **Русский**
 
 <p>
-  <a href="https://github.com/oviron/flint/releases/latest"><img src="https://img.shields.io/github/v/release/oviron/flint?style=flat-square&color=FF6B00&logo=github" alt="Последний релиз"></a>
-  <a href="https://github.com/oviron/flint/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/oviron/flint/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="Статус CI"></a>
-  <a href="https://github.com/oviron/flint/releases/latest"><img src="https://img.shields.io/badge/platforms-macOS%2015%2B%20%7C%20Windows%2010%2B%20%7C%20Linux-162B3D?style=flat-square" alt="Платформы"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/oviron/flint?style=flat-square&color=2B6CB0" alt="Лицензия GPL-3.0"></a>
+  <a href="https://github.com/flint-proxy/flint/releases/latest"><img src="https://img.shields.io/github/v/release/flint-proxy/flint?style=flat-square&color=FF6B00&logo=github" alt="Последний релиз"></a>
+  <a href="https://github.com/flint-proxy/flint/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/flint-proxy/flint/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="Статус CI"></a>
+  <a href="https://github.com/flint-proxy/flint/releases/latest"><img src="https://img.shields.io/badge/platforms-macOS%2015%2B%20%7C%20Windows%2010%2B%20%7C%20Linux-162B3D?style=flat-square" alt="Платформы"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/flint-proxy/flint?style=flat-square&color=2B6CB0" alt="Лицензия GPL-3.0"></a>
 </p>
 
 <p>
@@ -22,7 +20,7 @@
   <a href="#обновления-и-проверка-подлинности">Проверка</a> ·
   <a href="#как-это-устроено">Архитектура</a> ·
   <a href="#сборка-из-исходников">Сборка</a> ·
-  <a href="https://github.com/oviron/flint-android/blob/main/README.ru.md">Android-версия</a>
+  <a href="https://github.com/flint-proxy/flint-android/blob/main/README.ru.md">Android-версия</a>
 </p>
 
 <br>
@@ -39,18 +37,21 @@
 
 Flint объединяет общий Go-движок и нативный интерфейс под каждую систему: **AppKit** на macOS, **WPF** (.NET Framework 4.8) на Windows и **GTK 4 с libadwaita** на Linux. Без Electron, WebView и встроенных рантаймов: при закрытии окно освобождает память, а клиент остаётся в строке меню или в трее.
 
-Внутри работает слой `compat` ядра [oviron/mihomo](https://github.com/oviron/mihomo), то же ядро, что и в Android-приложении [oviron/flint-android](https://github.com/oviron/flint-android).
+Внутри работает [flint-proxy/mihomo](https://github.com/flint-proxy/mihomo) — mihomo v1.19.36 с отпечатками свежих браузеров и исправлениями для серверов Xray-core, то же ядро, что и в Android-приложении [flint-proxy/flint-android](https://github.com/flint-proxy/flint-android). Вместо него можно выбрать второе ядро, [Concord](https://github.com/flint-proxy/concord); см. [Ядро](#ядро).
 
 ## Возможности
 
-- **Строгий импорт без скрытых потерь:** поддерживает ссылки (`VLESS`, `Hysteria2`, `TUIC`, `Trojan`, `Shadowsocks`, `VMess`), base64-подписки, Xray JSON, конфиги Clash YAML, записи Throne и QR-коды. Если в записи попадётся неизвестное поле, Flint отклонит её и укажет название поля — вместо того чтобы тихо подключиться без важной настройки.
+- **Строгий импорт без скрытых потерь:** поддерживает ссылки (`VLESS`, `Hysteria2`, `TUIC`, `Trojan`, `Shadowsocks`, `VMess`), base64-подписки, плоские и полные конфиги Xray JSON, конфиги Clash YAML, записи Throne и QR-коды. Если в записи попадётся неизвестное поле, Flint отклонит её и укажет название поля — вместо того чтобы тихо подключиться без важной настройки. Записи с устаревшими и 128-битными шифрами (`aes-128-*`, VMess `auto`, старые потоковые шифры Shadowsocks) импортируются как обычно, но с предупреждением, которое советует `aes-256-gcm`, `2022-blake3-aes-256-gcm`, `chacha20-poly1305` или `VLESS + TLS/REALITY`.
 - **Три режима работы:**
   - **Только порт** *(по умолчанию)* — локальный HTTP/SOCKS5-порт (`127.0.0.1:7890`), настройки системы не меняются.
   - **Системный прокси** — локальный порт плюс автоматическое переключение системного прокси с возвратом прежних настроек при выключении. На Linux работает в GNOME и KDE Plasma.
   - **TUN** — туннель для всего компьютера с опциональной защитой от утечек (`pf` на macOS, WFP на Windows, nftables на Linux): блокирует трафик мимо туннеля (включая IPv6) даже при падении ядра. Туннель можно раздать устройствам на точке доступа компьютера — см. [Раздача туннеля](#раздача-туннеля).
 - **Политики маршрутизации и редактор:** встроенные режимы (*Россия напрямую*, *Локальные адреса напрямую*, *Всё через сервер*) и свои политики на базе списков доменов, наборов GeoSite/GeoIP и правил mihomo.
 - **Реальная задержка и точка выхода:** замер отклика по прогретому соединению, определение страны и IP выхода каждого сервера, график скорости в реальном времени, список открытых соединений с возможностью закрыть любое вручную.
-- **Подписки и резервные копии:** автообновление подписок с отображением квоты трафика (`Subscription-Userinfo`) и полные JSON-бэкапы. В бэкапе ключи серверов, и он не зашифрован: Flint сохраняет его доступным только вашему пользователю, поэтому держите его там, где права на файлы действительно соблюдаются (не, например, на флешке с FAT или exFAT или на диске, где игнорируются владельцы).
+- **Подписки, группы и резервные копии:** автообновление подписок с отображением квоты и даты сброса трафика, объявления и ссылки на поддержку провайдера (`Subscription-Userinfo`, `Subscription-Refill-Date`, `Announce`, `Support-Url`), поддержка Happ-подписок и ссылок `happ://add/` (кроме шифрованных `happ://crypt*`), сворачиваемые группы на вкладке «Все серверы», ручные папки серверов (*«Переместить в группу…»* и `flintctl group`), а также полные JSON-бэкапы. В бэкапе ключи серверов, и он не зашифрован: Flint сохраняет его доступным только вашему пользователю, поэтому держите его там, где права на файлы действительно соблюдаются (не, например, на флешке с FAT или exFAT или на диске, где игнорируются владельцы).
+- **Два ядра, которые обновляются отдельно:** mihomo встроено, Concord скачивается, когда вы его выберете. Отдельные от приложения релизы приносят новые сборки обоих для каждой системы. Flint берёт только те, что подходят к его версии и чьи подписи Ed25519 и ML-DSA-65 сходятся; см. [Ядро](#ядро).
+- **Отчёты по желанию:** отчёты о сбоях и статистика использования выключены, пока вы не согласитесь, а из их текстов удаляются ваши серверы, ключи и адреса; подробности — в [PRIVACY.md](PRIVACY.md) (на английском).
+- **Скрипты и ИИ-агенты:** всё доступно и из командной строки, с ответами в JSON, а сервер MCP позволяет ИИ-агенту управлять Flint здесь и на вашем Android-телефоне; см. [Командная строка и ИИ-агенты](#командная-строка-и-ии-агенты).
 - **Удобство на каждый день:** быстрое управление из строки меню или трея, глобальное сочетание клавиш (macOS и Windows), запуск при входе, доступ из локальной сети с опциональной авторизацией, русский и английский интерфейсы, а также пасхалка — иконка **«Капитан Флинт»** в настройках.
 
 ## Скриншоты
@@ -86,7 +87,7 @@ Flint объединяет общий Go-движок и нативный инт
         <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/linux-settings-light.png">
         <img src="docs/screenshots/linux-settings-dark.png" alt="Настройки на Linux" width="420">
       </picture>
-      <br><sub><b>Настройки на Linux</b> — защита от утечек, порт и DNS</sub>
+      <br><sub><b>Настройки на Linux</b> — ядро, обновления и приватность</sub>
     </td>
   </tr>
 </table>
@@ -94,7 +95,7 @@ Flint объединяет общий Go-движок и нативный инт
 
 ## Установка
 
-Скачайте нужную сборку в [последнем релизе на GitHub](https://github.com/oviron/flint/releases/latest).
+Скачайте нужную сборку в [последнем релизе на GitHub](https://github.com/flint-proxy/flint/releases/latest).
 
 | Платформа | Файл | Требования и примечания |
 | :--- | :--- | :--- |
@@ -150,11 +151,11 @@ rm -rf ~/.config/flint ~/.config/autostart/io.github.oviron.flint.desktop
   ```sh
   xattr -dr com.apple.quarantine /Applications/Flint.app
   ```
-- **Windows:** при первом запуске может сработать SmartScreen. Нажмите **Подробнее → Выполнить в любом случае**.
+- **Windows:** при первом запуске может сработать SmartScreen: у программ пока нет подписи Authenticode. Нажмите **Подробнее → Выполнить в любом случае**.
 - **Linux:** пакеты не подписаны, своего репозитория у Flint пока нет. Перед установкой сверьте файл с `SHA256SUMS` и аттестацией (подробнее в разделе [Обновления и проверка подлинности](#обновления-и-проверка-подлинности)):
   ```sh
   sha256sum -c SHA256SUMS --ignore-missing
-  gh attestation verify Flint-X.Y.Z-linux-x64.deb -R oviron/flint
+  gh attestation verify Flint-X.Y.Z-linux-x64.deb -R flint-proxy/flint
   ```
 
 </details>
@@ -178,24 +179,20 @@ rm -rf ~/.config/flint ~/.config/autostart/io.github.oviron.flint.desktop
 
 ## Обновления и проверка подлинности
 
-Flint проверяет новые релизы на GitHub раз в сутки (отключается в настройках). Установленные копии на macOS и Windows сами скачивают, проверяют и ставят обновление; портативная копия открывает страницу релиза. На Linux Flint сообщает о новой версии в меню трея и в настройках и по нажатию открывает страницу релиза; новый пакет ставится менеджером пакетов, а работающий Flint сам перезапускается в новой версии.
+Flint проверяет новые релизы на GitHub раз в сутки (отключается в настройках). Установленные копии на macOS и Windows предлагают новую версию в меню и в настройках, а скачивают, проверяют и ставят её, когда вы это выберете; портативная копия открывает страницу релиза. На Linux Flint сообщает о новой версии в меню трея и в настройках и по нажатию открывает страницу релиза; новый пакет ставится менеджером пакетов, а работающий Flint сам перезапускается в новой версии.
 
 Обновление предлагается и устанавливается только если:
-1. Файл `SHA256SUMS.sig` проходит проверку по встроенному в приложение публичному ключу **Ed25519**.
+1. Файл `SHA256SUMS.sig` проходит проверку по встроенному в приложение публичному ключу **Ed25519**, а `SHA256SUMS.mldsa65.sig`, если он есть в релизе, — по ключу **ML-DSA-65**.
 2. Контрольная сумма SHA-256 скачанного архива совпадает с записью в подписанном `SHA256SUMS`.
 
 Для всех файлов релиза также публикуются **SLSA-аттестации GitHub**, подтверждающие сборку из конкретного тега и workflow:
 
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing    # на Linux: sha256sum
-gh attestation verify Flint-<version>-macos-arm64.dmg -R oviron/flint
+gh attestation verify Flint-<version>-macos-arm64.dmg -R flint-proxy/flint
 ```
 
-Если к релизу приложен `SHA256SUMS.asc`, его подпись проверяется ключом GPG `1139 C91B 6525 883E 6783 DCF0 4A94 DA48 8A4C 5033`:
-
-```sh
-gpg --verify SHA256SUMS.asc SHA256SUMS
-```
+Файлы до `0.8.0` включительно собраны до переезда репозитория из `oviron`: для них вместо `-R flint-proxy/flint` укажите `--owner oviron`.
 
 ## Раздача туннеля
 
@@ -212,11 +209,59 @@ gpg --verify SHA256SUMS.asc SHA256SUMS
 
 ## Как это устроено
 
-- **Минимум прав по умолчанию:** режимы *Только порт* и *Системный прокси* запускают ядро mihomo дочерним процессом от вашего пользователя. Выход из Flint сразу останавливает соединение.
+- **Минимум прав по умолчанию:** режимы *Только порт* и *Системный прокси* запускают ядро дочерним процессом от вашего пользователя. Выход из Flint сразу останавливает соединение.
 - **Привилегированный помощник только для TUN:** права администратора нужны, только чтобы поставить, обновить или удалить помощника (`launchd`-демон на macOS, служба Windows на Windows, служба systemd на Linux); впервые Flint попросит их при первом включении TUN. Помощник не принимает сырой YAML из UI — он проверяет типизированные структуры серверов и правил и сам компилирует конфиг для ядра.
 - **Защита от утечек после перезагрузки:** правила защиты TUN не переживают перезагрузку компьютера. С загрузки и до того, как Flint снова подключится в режиме TUN, трафик идёт напрямую. При включённых **Запускать при входе** и **Подключаться при запуске Flint** Flint подключается сразу после входа в систему; на Linux, где Flint может запуститься раньше, чем ответит его помощник, он пробует ещё до двух минут. Если не получилось, трафик идёт напрямую, пока вы не подключитесь.
 - **Окно по требованию:** на Windows и Linux окно работает отдельным процессом: запускается, когда вы его открываете, и завершается при закрытии. Движок и значок в трее остаются в `Flint.exe` или `flint`.
-- **Встроенный CLI:** утилита `flintctl` позволяет импортировать серверы, управлять политиками, замерять задержку и включать TUN из терминала. Запустите `flintctl` без аргументов для справки.
+- **Встроенный CLI:** утилита `flintctl` умеет то же, что и окно; см. [Командная строка и ИИ-агенты](#командная-строка-и-ии-агенты).
+
+## Командная строка и ИИ-агенты
+
+`flintctl` идёт вместе с приложением: `/Applications/Flint.app/Contents/MacOS/flintctl` на macOS, `flintctl.exe` рядом с `Flint.exe` на Windows, `flintctl` в `PATH` на Linux. Пока Flint открыт, команды выполняет он сам, и окно сразу показывает изменения; `flintctl on` запустит Flint без окна, если режиму это нужно.
+
+```sh
+flintctl import servers.txt          # ссылки или конфиг Clash
+flintctl select "Амстердам" -policy ru-direct
+flintctl mode system && flintctl on
+flintctl -json status                # {"ok":true,"result":{"state":"on",…}}
+flintctl                             # все команды
+```
+
+**ИИ-агенты.** `flintctl mcp` — это сервер [MCP](https://modelcontextprotocol.io) через stdio: Claude Code, Codex, Cursor и другие агенты могут включать и выключать Flint, менять серверы, политики и режимы, добавлять серверы и подписки, проверять, что работает. Агент сам запускает его и сам завершает; порт не открывается, и между вызовами ничего не работает.
+
+```sh
+claude mcp add --scope user flint -- /Applications/Flint.app/Contents/MacOS/flintctl mcp
+codex mcp add flint -- /Applications/Flint.app/Contents/MacOS/flintctl mcp
+```
+
+В остальных случаях добавьте его в настройки агента, с полным путём к `flintctl`, если его нет в `PATH`:
+
+```json
+{"mcpServers": {"flint": {"command": "flintctl", "args": ["mcp"]}}}
+```
+
+**Телефон.** Тот же сервер и `flintctl phone` управляют [Flint для Android](https://github.com/flint-proxy/flint-android) версии 1.2.0 и новее через `adb` — с погашенным экраном и закрытым приложением:
+
+```sh
+flintctl phone status
+flintctl phone profiles/add name=Home select=1 -input home.yaml
+flintctl phone help                  # все команды; -device, если телефонов несколько
+```
+
+В ответах нет ключей, конфигов и адресов серверов и подписок, а файлы инструментам агента можно передавать путём, чтобы их содержимое не попадало в переписку. Агент может сделать с Flint то же, что и вы; о чём он спрашивает заранее, задаётся в настройках самого агента.
+
+## Ядро
+
+В Flint встроено ядро [mihomo](https://github.com/MetaCubeX/mihomo) с отпечатками свежих браузеров (Chrome 155, Firefox 158) и исправлениями для серверов Xray-core: [flint-proxy/mihomo](https://github.com/flint-proxy/mihomo/blob/compat/README.ru.md) `v1.19.36-flint.5`. Первая часть версии — версия mihomo у авторов, вторая — номер нашей сборки на ней.
+
+Вместо него может работать [Concord](https://github.com/flint-proxy/concord) — ядро на Rust, которое читает те же конфигурации. В приложение оно не входит: Flint скачивает его, когда вы его выберете. По умолчанию работает mihomo.
+
+- **Выбор:** **Настройки › Система › Ядро** или `flintctl core use concord` и `flintctl core use mihomo`. Выбор начинает работать со следующего подключения, во всех трёх режимах и при замере задержки; серверы, политики и настройки остаются прежними.
+- **Чем отличается Concord:** если он не может запустить сервер в точности так, как тот импортирован, он отказывается и называет причину, а не работает без настройки. Исключение — отпечатки браузеров, и об этом пишет журнал ядра: без REALITY вместо Firefox и Safari отправляется отпечаток Chrome, а вместо Chrome 155 и Edge — более старый Chrome; с REALITY так же заменяются `360` и `android`. Если сервер по обычному TLS должен видеть именно Firefox, оставьте mihomo.
+
+- **Обновление:** раз в сутки, если включена проверка обновлений, Flint ищет новую сборку и предлагает её в **Настройки › Система › Ядро**; вручную — `flintctl core update`. Обновление mihomo работает вместо встроенного ядра, пока не нажать **Вернуть встроенное** (`flintctl core remove`) или пока обновление приложения не принесёт более новое. Оно начинает работать со следующего подключения: ради смены ядра Flint не разрывает работающее соединение, а вместе с ним и защиту от утечек. Для TUN помощник нужно установить заново с новым ядром, Flint попросит об этом перед запуском туннеля; до этого туннель работает на ядре помощника.
+- **Откуда берутся ядра:** из релизов этого репозитория с тегом `core-<API>.<номер>`, которые собирает его workflow (`scripts/cores.sh`), с подписанным `SHA256SUMS`. Число API говорит, какие версии Flint и ядра понимают друг друга: Flint берёт ядро только своего API и никогда — старее того, с которым собран сам. Сборка, сделанная вручную, ничего не скачивает: в ней есть встроенное ядро и Concord, если его собрали из исходников командой `scripts/cores.sh beside`.
+- **Проверки:** прежде чем сохранить загрузку, Flint проверяет обе подписи `SHA256SUMS` ключами, встроенными в приложение, хеш файла и то, что программа называет себя тем релизом, что указан в имени. Для TUN установщик помощника работает с правами администратора и сам проверяет загрузку ещё раз, прежде чем скопировать её туда, где её может изменить только система; помощник возвращается к встроенному ядру, если копия больше не подходит, например после обновления.
 
 ## Сборка из исходников
 
@@ -249,36 +294,23 @@ linux/build.sh --package   # ещё и пакеты deb, rpm, а на x86_64 и 
 
 Подробности структуры, ограничений и проверок — в [AGENTS.md](AGENTS.md).
 
-**Выпуск релиза:** добавьте описание версии в [CHANGELOG.md](CHANGELOG.md), поставьте тег `vX.Y.Z` и отправьте его (workflow `release.yml` соберёт все платформы и создаст аттестации), затем подпишите `SHA256SUMS` на Mac с ключом в Keychain:
+**Выпуск релиза:** добавьте описание версии в [CHANGELOG.md](CHANGELOG.md), убедитесь, что релиз ядер `core-$(scripts/cores.sh release)` опубликован, поставьте тег `vX.Y.Z` и отправьте его — workflow `release.yml` сам соберёт все платформы, создаст аттестации, подпишет и опубликует релиз:
 
 ```sh
-git tag -a v0.1.0 -m v0.1.0 && git push origin v0.1.0
-make sign-release TAG=v0.1.0
+git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z
 ```
 
 </details>
 
 ## Экосистема Flint
 
-Flint устроен как набор небольших независимых репозиториев. Приложения и Android JNI-библиотека — самостоятельные проекты, а форки `mihomo` и `utls` — **временные наборы патчей**, которые существуют только пока апстрим отстаёт по конкретным актуальным фичам (свежие TLS-отпечатки браузеров и совместимость с Xray-core 26.11.9); по мере принятия изменений в апстриме патчи убираются.
+Часть [Flint](https://github.com/flint-proxy): приложения для macOS, Windows, Linux, Android и роутеров на двух ядрах, mihomo и Concord. Все репозитории и их связи — на [странице организации](https://github.com/flint-proxy#how-the-repositories-fit-together).
 
-```mermaid
-flowchart LR
-  FD["<b>oviron/flint</b><br/>macOS · Windows · Linux"] --> MH
-  FA["<b>oviron/flint-android</b><br/>Android-клиент"] --> LM["<b>oviron/libmihomo-android</b><br/>Android JNI .aar"]
-  LM -. "стабильные: апстрим" .-> UP["MetaCubeX/mihomo"]
-  LM -. "сборки compat/full" .-> MH["<b>oviron/mihomo</b><br/>временные патчи"]
-  MH --> UT["<b>oviron/utls</b><br/>временные патчи"]
-  MH -. "ребейз на теги" .-> UP
-```
+## Участие и безопасность
 
-| Репозиторий | Роль | Статус |
-| :--- | :--- | :--- |
-| **[oviron/flint](https://github.com/oviron/flint/blob/main/README.ru.md)** | Нативный десктопный клиент (macOS AppKit, Windows WPF, Linux GTK 4) | Самостоятельный продукт |
-| **[oviron/flint-android](https://github.com/oviron/flint-android/blob/main/README.ru.md)** | Android-клиент (Flutter + Kotlin Material 3) | Самостоятельный продукт |
-| **[oviron/libmihomo-android](https://github.com/oviron/libmihomo-android/blob/main/README.ru.md)** | Отдельная Android JNI-библиотека `.aar` поверх mihomo | Самостоятельная библиотека |
-| **[oviron/mihomo](https://github.com/oviron/mihomo/blob/compat/README.ru.md)** | Слои патчей поверх `MetaCubeX/mihomo` (`utls` / `compat` / `full`) | Временный форк до апстрима |
-| **[oviron/utls](https://github.com/oviron/utls/blob/oviron/README.ru.md)** | Firefox 158, Chrome 155, фикс P-256 key share и zstd CVE | Временный форк до апстрима |
+- [CONTRIBUTING.md](CONTRIBUTING.md): настройка окружения, подпись DCO (`git commit -s`) и требования к pull request.
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): правила сообщества.
+- [SECURITY.md](SECURITY.md): как приватно сообщить об уязвимости через GitHub Security Advisories.
 
 ## Лицензия и благодарности
 

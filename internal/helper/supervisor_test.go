@@ -9,14 +9,17 @@ import (
 	"io"
 	"net/netip"
 	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/oviron/flint/internal/ingest"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/ingest"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/telemetry/crash"
 )
 
 // The test binary doubles as the core: with FAKE_CORE set it speaks the core's
@@ -387,7 +390,12 @@ func TestACoreThatDiesUnderAFullGuardIsBroughtBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	kill(s)
-	waitFor(t, "the core is back", func() bool { st := s.Status(); return st.Running && !st.Blocked })
+	// Right after the kill the status is still that of the core that died: the
+	// guard went on with it, holds alone, and goes on again with the next one.
+	waitFor(t, "the core is back", func() bool {
+		st := s.Status()
+		return len(g.view().log) >= 3 && st.Running && !st.Blocked
+	})
 	if st := s.Status(); st.Server != "first" || st.Guard != GuardFull || !g.Holding() || g.view().tun != "utun9" {
 		t.Fatalf("got %+v, %v", st, g.view().log)
 	}
@@ -1164,4 +1172,67 @@ func TestStartReassertStopsCleanly(t *testing.T) {
 	stop := s.StartReassert()
 	stop()
 	stop()
+}
+
+// The app reads the crash file of the core it runs where the core is told
+// to keep its files.
+func TestLocalCoreCrashLogIsInTheCoresHome(t *testing.T) {
+	home := t.TempDir()
+	s := &Supervisor{CorePath: "flint-core", HomeDir: home}
+	cmd, err := s.coreCommand(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.Index(cmd.Args, "-home")
+	if i < 0 || filepath.Dir(LocalCoreCrashLog(home)) != cmd.Args[i+1] {
+		t.Fatalf("%v, %s", cmd.Args, LocalCoreCrashLog(home))
+	}
+}
+
+type failing struct{}
+
+func (failing) Write([]byte) (int, error) { return 0, errors.New("no space left on device") }
+
+// A log that cannot be written does not stop the pipe being read, and the
+// tail still keeps the end.
+func TestCoreOutputIsDrainedWhenTheLogFails(t *testing.T) {
+	tail := crash.NewTail(64)
+	w := keepDraining{tail, failing{}}
+	if n, err := w.Write([]byte("panic: boom\n")); n != 12 || err != nil {
+		t.Fatalf("%d, %v", n, err)
+	}
+	if string(tail.Bytes()) != "panic: boom\n" {
+		t.Fatalf("%q", tail.Bytes())
+	}
+}
+
+// A core that fails by itself before it answers its first config is told
+// to Died, though the supervisor gives up on it; a core asked to stop is
+// not.
+func TestDiedTellsAFailureFromAStop(t *testing.T) {
+	s := supervisor(t, true)
+	ends := make(chan *os.ProcessState, 4)
+	s.Died = func(state *os.ProcessState, _ []byte) { ends <- state }
+	if err := s.do(request("die-now", 1)); err == nil {
+		t.Fatal("no error")
+	}
+	select {
+	case state := <-ends:
+		if state.ExitCode() != 3 {
+			t.Fatalf("%v", state)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the early end was not told")
+	}
+	if err := s.do(request("first", 2)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.do(Request{Op: OpStop}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case state := <-ends:
+		t.Fatalf("a stop was told as a failure: %v", state)
+	case <-time.After(300 * time.Millisecond):
+	}
 }

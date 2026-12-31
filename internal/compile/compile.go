@@ -2,15 +2,16 @@
 package compile
 
 import (
+	"math"
 	"net/netip"
 	"net/url"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/oviron/flint/internal/ingest"
-	"github.com/oviron/flint/internal/policy"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/ingest"
+	"github.com/flint-proxy/flint/internal/policy"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // Input is everything one running config is made of.
@@ -18,8 +19,7 @@ type Input struct {
 	Server ingest.Server
 	Policy policy.Policy
 	// LocalPort, when not zero, opens a mixed HTTP/SOCKS listener on loopback.
-	// It is how the core is checked without privileges; the product itself
-	// captures traffic through TUN and opens no local port.
+	// The port and system proxy modes are this listener.
 	LocalPort int
 	// TUN captures the traffic of the whole host. The process needs the
 	// privileges to create the device and change routes.
@@ -52,6 +52,7 @@ const shareMTU = 1380
 // LinuxRuleIndex to LinuxRuleIndex+10 and removes all of them when it stops.
 const (
 	LinuxDevice     = "flint"
+	WindowsDevice   = "Flint"
 	LinuxRouteTable = 49251
 	LinuxRuleIndex  = 9251
 )
@@ -91,12 +92,41 @@ func CheckAuth(auth string) error {
 }
 
 // Proxy is a server the way the core takes one: its settings under its name.
+// Whole-number float64 values (e.g. from json.Unmarshal of state.json) are
+// normalized to int64 so yaml.Marshal never emits scientific notation (1e+06).
 func Proxy(server ingest.Server) map[string]any {
 	proxy := map[string]any{"name": server.Name}
 	for key, value := range server.Proxy {
-		proxy[key] = value
+		proxy[key] = NormalizeNumbers(value)
 	}
 	return proxy
+}
+
+// NormalizeNumbers recursively converts whole-number float64 values (such as
+// numbers unmarshaled from JSON into map[string]any) into int64.
+func NormalizeNumbers(v any) any {
+	switch t := v.(type) {
+	case float64:
+		if !math.IsNaN(t) && !math.IsInf(t, 0) && math.Trunc(t) == t &&
+			t >= math.MinInt64 && t < 9223372036854775808.0 {
+			return int64(t)
+		}
+		return t
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, val := range t {
+			out[k] = NormalizeNumbers(val)
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, val := range t {
+			out[i] = NormalizeNumbers(val)
+		}
+		return out
+	default:
+		return v
+	}
 }
 
 // Config returns the YAML for the core.
@@ -197,6 +227,9 @@ func tun(cfg map[string]any, os string, directDNS []string, remote string, share
 		// a query to a resolver on the LAN then never enters the device.
 		// `native` registers a temporary resolver that goes away with the process.
 		device["dns-mode"] = "native"
+	}
+	if os == "windows" {
+		device["device"] = WindowsDevice
 	}
 	if os == "linux" {
 		// On Linux the device and its routing rules get names of their own, so

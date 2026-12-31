@@ -2,11 +2,13 @@ package ingest
 
 import (
 	"encoding/base64"
+	"fmt"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 func mustParse(t *testing.T, link string) Server {
@@ -50,6 +52,87 @@ func TestVlessLinks(t *testing.T) {
 		q := mustParse(t, "vless://u@d.example:443?security=reality&pbk=K&sni=d.example&fp="+fp+"#"+fp)
 		if q.Proxy["client-fingerprint"] != fp {
 			t.Fatalf("fp=%s: got %#v", fp, q.Proxy["client-fingerprint"])
+		}
+	}
+}
+
+func TestXHTTPAliases(t *testing.T) {
+	const base = "vless://u@c.example:443?type=xhttp&security=reality&pbk=K&sni=c.example&path=%2Fx"
+	x := mustParse(t, base+"&x_padding_bytes=100-1000&no_grpc_header=1&sc_max_each_post_bytes=1000000&sc_min_posts_interval_ms=30"+
+		"&max_concurrency=16-32&max_connections=0&max_reuse_times=0&max_request_times=600-900&max_reusable_secs=1800-3000&keep_alive_period=15#x")
+	want := map[string]any{
+		"path": "/x", "x-padding-bytes": "100-1000", "no-grpc-header": true,
+		"sc-max-each-post-bytes": "1000000", "sc-min-posts-interval-ms": "30",
+		"reuse-settings": map[string]any{
+			"max-concurrency": "16-32", "max-connections": "0", "c-max-reuse-times": "0",
+			"h-max-request-times": "600-900", "h-max-reusable-secs": "1800-3000", "h-keep-alive-period": 15,
+		},
+	}
+	if got := x.Proxy["xhttp-opts"]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %#v", got)
+	}
+	if err := Check(x); err != nil {
+		t.Fatal(err)
+	}
+
+	// Only padding: the xmux defaults stay.
+	p := mustParse(t, base+"&x_padding_bytes=100-1000#p")
+	po := p.Proxy["xhttp-opts"].(map[string]any)
+	if po["x-padding-bytes"] != "100-1000" || po["reuse-settings"].(map[string]any)["max-concurrency"] != "16-32" {
+		t.Fatalf("got %#v", po)
+	}
+
+	// An alias that says what extra says is fine; it joins an xmux extra has.
+	extra := url.QueryEscape(`{"xPaddingBytes":"100-1000","xmux":{"maxConcurrency":"1"}}`)
+	b := mustParse(t, base+"&extra="+extra+"&x_padding_bytes=100-1000&max_connections=4#b")
+	bo := b.Proxy["xhttp-opts"].(map[string]any)
+	if bo["x-padding-bytes"] != "100-1000" ||
+		!reflect.DeepEqual(bo["reuse-settings"], map[string]any{"max-concurrency": "1", "max-connections": "4"}) {
+		t.Fatalf("got %#v", bo)
+	}
+
+	// JSON writes a number as 1e+06; the same number in the alias agrees.
+	n := mustParse(t, base+"&extra="+url.QueryEscape(`{"scMaxEachPostBytes":1000000,"noGRPCHeader":true}`)+"&sc_max_each_post_bytes=1000000&no_grpc_header=true#n")
+	if no := n.Proxy["xhttp-opts"].(map[string]any); no["sc-max-each-post-bytes"] != "1000000" || no["no-grpc-header"] != true {
+		t.Fatalf("got %#v", no)
+	}
+
+	// Zero is Xray's default: no padding of nothing, no post size the core
+	// refuses, and xmux with nothing but zeros keeps the defaults.
+	z := mustParse(t, base+"&x_padding_bytes=0&sc_max_each_post_bytes=0&sc_min_posts_interval_ms=0-0&keep_alive_period=0&max_connections=0#z")
+	zo := z.Proxy["xhttp-opts"].(map[string]any)
+	if _, ok := zo["x-padding-bytes"]; ok || zo["sc-max-each-post-bytes"] != nil || zo["sc-min-posts-interval-ms"] != nil ||
+		zo["reuse-settings"].(map[string]any)["max-concurrency"] != "16-32" {
+		t.Fatalf("got %#v", zo)
+	}
+	if zz := mustParse(t, base+"&extra="+url.QueryEscape(`{"xPaddingBytes":0}`)+"&x_padding_bytes=0-0&x_padding_bytes=#zz"); zz.Proxy["xhttp-opts"].(map[string]any)["x-padding-bytes"] != nil {
+		t.Fatalf("got %#v", zz.Proxy)
+	}
+	if e := mustParse(t, base+"&extra=null#e"); e.Proxy["xhttp-opts"].(map[string]any)["reuse-settings"].(map[string]any)["max-concurrency"] != "16-32" {
+		t.Fatalf("got %#v", e.Proxy)
+	}
+
+	// A flag that does not read is said once, not again as a contradiction.
+	if _, err := Parse(base + "&extra=" + url.QueryEscape(`{"noGRPCHeader":true}`) + "&no_grpc_header=yes"); err == nil ||
+		!strings.Contains(err.Error(), "expected 0 or 1") || strings.Contains(err.Error(), "contradicts") {
+		t.Fatalf("got %v", err)
+	}
+
+	for link, reason := range map[string]string{
+		base + "&extra=" + extra + "&x_padding_bytes=1-2":                  "contradicts extra.xPaddingBytes",
+		base + "&extra=" + extra + "&max_concurrency=8":                    "contradicts extra.xmux.maxConcurrency",
+		base + "&keep_alive_period=soon":                                   "whole number",
+		base + "&no_grpc_header=yes":                                       "expected 0 or 1",
+		base + "&extra=%5B%5D&x_padding_bytes=1-2":                         "not a JSON object",
+		base + "&x_padding_bytes=1-2&x_padding_bytes=3-4":                  "\"3-4\" contradicts \"1-2\"",
+		base + "&x_padding_bytes=&x_padding_bytes=1-2&x_padding_bytes=3-4": "\"3-4\" contradicts \"1-2\"",
+		base + "&x_padding_bytes=0-0-0":                                    "xPaddingBytes: expected a number or a range",
+		base + "&max_concurrency=8-x":                                      "maxConcurrency: expected a number or a range",
+		"trojan://pw@a.example:443?type=xhttp&x_padding_bytes=1-2":         "VLESS only",
+	} {
+		_, err := Parse(link)
+		if err == nil || !strings.Contains(err.Error(), reason) {
+			t.Errorf("%s: got %v, want a refusal that says %q", link, err, reason)
 		}
 	}
 }
@@ -158,6 +241,107 @@ proxy-groups: []
 	if _, _, n := ParseAll("hy2://p@b.example:443#b\n\nvless://u@a.example:443?security=reality&pbk=K#a\n"); n != 2 {
 		t.Fatalf("got %d", n)
 	}
+}
+
+// The version of Xray a REALITY server is told stays with the server: in the
+// state file, in a backup, and for the core, in both halves of XHTTP.
+func TestRealityClientVersion(t *testing.T) {
+	const node = `  - name: %s
+    type: vless
+    server: a.example
+    port: 443
+    uuid: 11111111-2222-3333-4444-555555555555
+    tls: true
+    servername: cover.example
+    client-fingerprint: chrome
+    reality-opts: {public-key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, short-id: "ab", client-version: %s}
+`
+	entry := func(name, version string) string { return fmt.Sprintf(node, name, version) }
+	split := entry("split", "26.12.31") + `    network: xhttp
+    xhttp-opts:
+      path: /x
+      download-settings: {server: b.example, reality-opts: {public-key: K, client-version: %s}}
+`
+	servers, refused, n := ParseAll("proxies:\n" + entry("bare", "26.12.31") + entry("quoted", `"26.3.27"`) + entry("old", "1.8.2") +
+		entry("empty", `""`) + entry("future", "27.1.0") + fmt.Sprintf(split, "26.12.31") +
+		entry("short", "26.12") + entry("large", "26.12.256") + entry("word", "latest") + fmt.Sprintf(split, "26"))
+	if n != 10 || len(servers) != 6 || len(refused) != 4 {
+		t.Fatalf("got %d entries, %d servers, %+v", n, len(servers), refused)
+	}
+	for _, r := range refused {
+		if !strings.Contains(r.Reason, "client version") {
+			t.Errorf("got %q", r.Reason)
+		}
+	}
+	for i, want := range []string{"26.12.31", "26.3.27", "1.8.2", "", "27.1.0", "26.12.31"} {
+		kept := stored(t, servers[i])
+		if err := Check(kept); err != nil {
+			t.Errorf("%s: %v", kept.Name, err)
+		}
+		if got := kept.Proxy["reality-opts"].(map[string]any)["client-version"]; got != want {
+			t.Errorf("%s: got %v, want %q", kept.Name, got, want)
+		}
+	}
+	// A link has no place for it. One the core says or outdoes can go; an old
+	// one, for maxClientVer, and one newer than the core's cannot.
+	for i, carried := range []bool{true, true, false, true, false} {
+		_, err := Link(stored(t, servers[i]))
+		if (err == nil) != carried || err != nil && !strings.Contains(err.Error(), "reality-opts.client-version") {
+			t.Errorf("%s: got %v", servers[i].Name, err)
+		}
+	}
+}
+
+func TestClashConfigEdgeCases(t *testing.T) {
+	t.Run("proxies-only YAML", func(t *testing.T) {
+		servers, refused, n := ParseAll(`proxies:
+  - name: Node A
+    type: vless
+    server: example.com
+    port: 443
+    uuid: 11111111-2222-3333-4444-555555555555
+`)
+		if n != 1 || len(servers) != 1 || len(refused) != 0 {
+			t.Fatalf("got %d entries, %d servers, %+v", n, len(servers), refused)
+		}
+		if servers[0].Name != "Node A" {
+			t.Fatalf("got name %q", servers[0].Name)
+		}
+	})
+
+	t.Run("full Clash YAML with proxy-groups and rules", func(t *testing.T) {
+		servers, refused, n := ParseAll(`proxies:
+  - name: Node B
+    type: ss
+    server: example.com
+    port: 8388
+    cipher: aes-256-gcm
+    password: pw
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies: [Node B]
+rules:
+  - MATCH,PROXY
+`)
+		if n != 1 || len(servers) != 1 || len(refused) != 0 {
+			t.Fatalf("got %d entries, %d servers, %+v", n, len(servers), refused)
+		}
+	})
+
+	t.Run("empty proxies list", func(t *testing.T) {
+		servers, refused, n := ParseAll("proxies: []\n")
+		if n != 0 || len(servers) != 0 || len(refused) != 0 {
+			t.Fatalf("got %d entries, %d servers, %+v", n, len(servers), refused)
+		}
+	})
+
+	t.Run("invalid YAML under proxies", func(t *testing.T) {
+		servers, refused, n := ParseAll("proxies:\n  - [broken\n")
+		if n == 0 || len(servers) != 0 || len(refused) == 0 {
+			t.Fatalf("expected refusals for invalid YAML, got n=%d servers=%d refused=%+v", n, len(servers), refused)
+		}
+	})
 }
 
 func TestCipherWarning(t *testing.T) {

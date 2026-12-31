@@ -11,9 +11,9 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/store"
-	"github.com/oviron/flint/internal/update"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/update"
 )
 
 // uninstallKey is where the installer records this app; the GUID is the

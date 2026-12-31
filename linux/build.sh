@@ -57,10 +57,13 @@ mkdir -p "$out"
 
 if [ "$go" = 1 ]; then
 	export GOOS=linux GOARCH="$arch" CGO_ENABLED=0
-	ldflags="-s -w -X github.com/oviron/flint/internal/build.Version=$version -X github.com/oviron/flint/internal/build.Channel=$channel"
+	ldflags="-s -w -X github.com/flint-proxy/flint/internal/build.Version=$version -X github.com/flint-proxy/flint/internal/build.Channel=$channel"
 	go build -trimpath -ldflags "$ldflags" -o "$out/flint" ./cmd/flint-linux
 	# The same tags as CORE_TAGS in the Makefile.
 	go build -tags no_easytier,no_zerotier -trimpath -ldflags "$ldflags" -o "$out/flint-core" ./cmd/flint-core
+	# A Concord core built with `scripts/cores.sh beside` goes with a copy
+	# built by hand; a release downloads its own.
+	if [ "$channel" != release ] && [ -f flint-core-concord ]; then cp flint-core-concord "$out/"; fi
 	go build -trimpath -ldflags "$ldflags" -o "$out/flintctl" ./cmd/flintctl
 	go build -trimpath -ldflags "$ldflags" -o "$out/flint-helper" ./cmd/flint-helper
 fi

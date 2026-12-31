@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // pfAnchor is where the rules live. The stock /etc/pf.conf evaluates every

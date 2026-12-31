@@ -4,7 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/say"
 	"net"
 	"net/url"
 	"sort"
@@ -23,6 +23,11 @@ func Parse(text string) (Server, error) {
 	switch strings.ToLower(scheme) {
 	case "throne":
 		return FromThrone(text)
+	case "happ":
+		if strings.HasPrefix(strings.ToLower(text), happCryptPrefix) {
+			return Server{}, say.New("encrypted happ://crypt links are not supported")
+		}
+		return Server{}, say.Errorf("links of the kind %s:// are not supported", scheme)
 	case "vless":
 		return fromURL(text, vlessLink)
 	case "trojan":
@@ -40,17 +45,25 @@ func Parse(text string) (Server, error) {
 }
 
 // IsSubscriptionBody reports whether text is what a subscription serves: one
-// base64 blob holding a link per line. It returns the lines when it is.
+// base64 blob holding a link per line or a JSON document. It returns the
+// decoded payload when it is.
 func IsSubscriptionBody(text string) (string, bool) {
 	compact := strings.Join(strings.Fields(text), "")
-	if compact == "" || strings.Contains(compact, "://") || strings.HasPrefix(compact, "{") {
+	if compact == "" || strings.Contains(compact, "://") || strings.HasPrefix(compact, "{") || strings.HasPrefix(compact, "[") {
 		return "", false
 	}
 	decoded, err := decodeBase64(compact)
-	if err != nil || !strings.Contains(decoded, "://") {
+	if err != nil {
 		return "", false
 	}
-	return decoded, true
+	trimmed := strings.TrimSpace(decoded)
+	if strings.Contains(decoded, "://") {
+		return decoded, true
+	}
+	if (strings.HasPrefix(trimmed, "[") || strings.HasPrefix(trimmed, "{")) && json.Valid([]byte(trimmed)) {
+		return trimmed, true
+	}
+	return "", false
 }
 
 func decodeBase64(text string) (string, error) {
@@ -252,13 +265,15 @@ func (l *link) transport(p map[string]any, xhttp bool) {
 				fields[key] = value
 			}
 		}
+		var parsed map[string]any
 		if extra := l.get("extra"); extra != "" {
-			var parsed map[string]any
 			if err := json.Unmarshal([]byte(extra), &parsed); err != nil {
 				l.fail("extra", say.New("is not a JSON object"))
-			} else {
-				fields["extra"] = parsed
+				parsed = nil
 			}
+		}
+		if parsed = l.xhttpAliases(parsed); parsed != nil {
+			fields["extra"] = parsed
 		}
 		// The same reading as for a Throne profile, with the same strictness.
 		x := newObject("xhttp", fields)
@@ -269,6 +284,95 @@ func (l *link) transport(p map[string]any, xhttp bool) {
 	default:
 		l.fail("type", say.Errorf("transport %q is not supported", network))
 	}
+}
+
+// xhttpAliases are the parameters Throne reads from a link besides extra,
+// each one key of Xray's extra; the ones under xmux are marked.
+var xhttpAliases = []struct {
+	param, key string
+	xmux       bool
+}{
+	{"x_padding_bytes", "xPaddingBytes", false},
+	{"no_grpc_header", "noGRPCHeader", false},
+	{"sc_max_each_post_bytes", "scMaxEachPostBytes", false},
+	{"sc_min_posts_interval_ms", "scMinPostsIntervalMs", false},
+	{"max_concurrency", "maxConcurrency", true},
+	{"max_connections", "maxConnections", true},
+	{"max_reuse_times", "cMaxReuseTimes", true},
+	{"max_request_times", "hMaxRequestTimes", true},
+	{"max_reusable_secs", "hMaxReusableSecs", true},
+	{"keep_alive_period", "hKeepAlivePeriod", true},
+}
+
+// xhttpAliases puts the aliases into extra, as Throne does. An alias that
+// says otherwise than extra refuses the link. It returns extra, nil when
+// there is nothing in it.
+func (l *link) xhttpAliases(extra map[string]any) map[string]any {
+	for _, a := range xhttpAliases {
+		l.get(a.param)
+		raw := ""
+		for _, v := range l.query[a.param] {
+			switch {
+			case v == "" || v == raw:
+			case raw == "":
+				raw = v
+			default:
+				l.fail(a.param, say.Errorf("%q contradicts %q", v, raw))
+			}
+		}
+		if raw == "" {
+			continue
+		}
+		var value any = raw
+		switch a.key {
+		case "noGRPCHeader":
+			switch raw {
+			case "0", "1", "false", "true":
+				value = l.flag(a.param)
+			default:
+				l.flag(a.param) // says what is wrong
+				continue
+			}
+		case "hKeepAlivePeriod":
+			n, err := strconv.Atoi(strings.TrimSpace(raw))
+			if err != nil {
+				l.fail(a.param, say.Errorf("expected a whole number, got %q", raw))
+				continue
+			}
+			value = float64(n)
+		}
+		if extra == nil {
+			extra = map[string]any{}
+		}
+		into, where := extra, "extra."+a.key
+		if a.xmux {
+			if _, ok := extra["xmux"]; !ok {
+				extra["xmux"] = map[string]any{}
+			}
+			m, ok := extra["xmux"].(map[string]any)
+			if !ok {
+				// The reading of extra says what is wrong with it.
+				continue
+			}
+			into, where = m, "extra.xmux."+a.key
+		}
+		if old, ok := into[a.key]; ok {
+			if plain(old) != plain(value) && !(isZero(old) && isZero(value)) {
+				l.fail(a.param, say.Errorf("%q contradicts %s %v", raw, where, old))
+			}
+			continue
+		}
+		into[a.key] = value
+	}
+	return extra
+}
+
+// plain writes a value of extra as a link would: JSON's 1e+06 as 1000000.
+func plain(v any) string {
+	if f, ok := v.(float64); ok && f == float64(int64(f)) {
+		return strconv.FormatInt(int64(f), 10)
+	}
+	return fmt.Sprint(v)
 }
 
 func vlessLink(l *link) map[string]any {

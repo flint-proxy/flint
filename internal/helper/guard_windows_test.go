@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/oviron/flint/internal/wfp"
+	"github.com/flint-proxy/flint/internal/wfp"
 )
 
 // guardLog records what the guard did, in order.

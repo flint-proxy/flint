@@ -273,3 +273,89 @@ func TestXrayOutboundsArray(t *testing.T) {
 		t.Fatalf("refused = %+v", refused)
 	}
 }
+
+// splitProfile uploads over REALITY; DOWNLOAD is where the download half goes.
+const splitProfile = `{"protocol":"vless","tag":"split",
+  "settings":{"address":"up.example","port":443,"id":"` + uuid + `","encryption":"none"},
+  "streamSettings":{"network":"xhttp","security":"reality",
+    "realitySettings":{"fingerprint":"chrome","password":"` + key + `","serverName":"cover.example","shortId":"ab"},
+    "xhttpSettings":{"path":"/p","host":"up.example","mode":"MODE","extra":{"scStreamUpServerSecs":"20-80","scMaxBufferedPosts":30,
+      "noSSEHeader":false,"xPaddingBytes":"200-300","downloadSettings":DOWNLOAD}}}}`
+
+func split(mode, download string) string {
+	return strings.NewReplacer("MODE", mode, "DOWNLOAD", download).Replace(splitProfile)
+}
+
+// The download half takes nothing from the upload in Xray and everything in
+// the core, so what Xray leaves at its default has to be written out.
+func TestXHTTPDownloadSettings(t *testing.T) {
+	s := mustImport(t, split("auto", `{"address":"down.example","port":8443,"network":"xhttp","security":"tls",
+	  "tlsSettings":{"serverName":"cdn.example","fingerprint":"firefox","alpn":["h2"]},
+	  "xhttpSettings":{"path":"/d","mode":"auto","extra":{"scMaxEachPostBytes":1000,"xmux":{"maxConnections":2}}}}`))
+	want := map[string]any{
+		"server": "down.example", "port": 8443, "path": "/d", "host": "",
+		"tls": true, "servername": "cdn.example", "alpn": []string{"h2"}, "client-fingerprint": "firefox",
+		"skip-cert-verify": false, "name-cert-verify": "",
+		"reality-opts":   map[string]any{"public-key": ""},
+		"reuse-settings": map[string]any{"max-connections": "2"},
+	}
+	opts := s.Proxy["xhttp-opts"].(map[string]any)
+	if got := opts["download-settings"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %#v\nwant %#v", got, want)
+	}
+	if opts["x-padding-bytes"] != "200-300" || opts["sc-max-each-post-bytes"] != nil {
+		t.Errorf("the upload took a setting of the download: %#v", opts)
+	}
+	raw, _ := json.Marshal(s)
+	var back Server
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatal(err)
+	}
+	if err := Check(back); err != nil {
+		t.Errorf("the check refuses it: %v", err)
+	}
+
+	plain := mustImport(t, split("stream-up", `{"address":"down.example","port":80,"network":"xhttp"}`))
+	ds := plain.Proxy["xhttp-opts"].(map[string]any)["download-settings"].(map[string]any)
+	if ds["tls"] != false || ds["path"] != "/" || ds["servername"] != "" || !reflect.DeepEqual(ds["reuse-settings"], xrayPool()) {
+		t.Errorf("a download with no security: %#v", ds)
+	}
+	if none := mustImport(t, split("auto", "null")); none.Proxy["xhttp-opts"].(map[string]any)["download-settings"] != nil {
+		t.Error("a null downloadSettings became a download")
+	}
+}
+
+func TestXHTTPDownloadSettingsRefused(t *testing.T) {
+	const down = `{"address":"down.example","port":443,"network":"xhttp"`
+	for download, part := range map[string]string{
+		`{}`: "downloadSettings.address",
+		`{"address":"a.example","network":"xhttp"}`:                  "downloadSettings.port",
+		`{"address":"a.example","port":443}`:                         "downloadSettings.network",
+		down + `,"sockopt":{"mark":1}}`:                              "downloadSettings.sockopt",
+		down + `,"xhttpSettings":{"extra":{"xPaddingBytes":"1-2"}}}`: "xPaddingBytes: differs from the upload",
+	} {
+		wantError(t, split("auto", download), part)
+	}
+	wantError(t, split("stream-one", down+`}`), "stream-one")
+}
+
+// Xray's TLS has no `show`, that is a flag of REALITY; panels hand it over all
+// the same, next to keys left at nothing.
+func TestTLSKeysThatSayNothing(t *testing.T) {
+	const idle = `"show":true,"rejectUnknownSni":true,"masterKeyLog":"","certificates":[],"enableSessionResumption":false,"echConfigList":null`
+	want := mustImport(t, split("auto", `{"address":"down.example","port":443,"network":"xhttp","security":"tls",
+	  "tlsSettings":{"serverName":"cdn.example"}}`))
+	got := mustImport(t, split("auto", `{"address":"down.example","port":443,"network":"xhttp","security":"tls","sockopt":{},
+	  "tlsSettings":{"serverName":"cdn.example",`+idle+`}}`))
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %#v\nwant %#v", got, want)
+	}
+	mustImport(t, strings.Replace(split("auto", "null"), `"shortId":"ab"`, `"shortId":"ab","show":true,"mldsa65Verify":"","masterKeyLog":""`, 1))
+
+	for field, value := range map[string]string{
+		"pinnedPeerCertSha256": `"ab"`, "echConfigList": `"ech.example+https://dns.example"`, "enableSessionResumption": "true",
+	} {
+		wantError(t, split("auto", `{"address":"down.example","port":443,"network":"xhttp","security":"tls",
+		  "tlsSettings":{"serverName":"cdn.example","`+field+`":`+value+`}}`), "tlsSettings."+field)
+	}
+}

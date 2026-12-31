@@ -140,6 +140,14 @@ public sealed class Header
     readonly StackPanel traffic = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
     readonly ToggleButton[] modes = new ToggleButton[3];
     static readonly string[] modeNames = { "proxy", "system", "tun" };
+    // The words of the modes, looked up at each update: the language may
+    // change while the window is open.
+    static readonly string[] modeTitles = { "Port Only", "System Proxy", "TUN" };
+    static readonly string[] modeTips = {
+        "Nothing changes in the system: only apps pointed at the local port use it.",
+        "Apps that follow the system proxy setting go through the local port.",
+        "Everything on this computer goes through the tunnel.",
+    };
     readonly ComboBox policies = new() { MinWidth = 200, MaxWidth = 260 };
     readonly Button address = new();
     readonly TextBlock addressText = Ui.Text("", 13, null, Ui.Secondary);
@@ -180,19 +188,12 @@ public sealed class Header
 
         // The modes as one segmented switch.
         var segments = new StackPanel { Orientation = Orientation.Horizontal };
-        string[] titlesOfModes = { L.T("Port Only"), L.T("System Proxy"), L.T("TUN") };
-        string[] tips = {
-            L.T("Nothing changes in the system: only apps pointed at the local port use it."),
-            L.T("Apps that follow the system proxy setting go through the local port."),
-            L.T("Everything on this computer goes through the tunnel."),
-        };
         for (int i = 0; i < 3; i++)
         {
             int index = i;
-            var b = new ToggleButton { Content = titlesOfModes[i], MinWidth = 70 };
+            var b = new ToggleButton { Content = L.T(modeTitles[i]), ToolTip = L.T(modeTips[i]), MinWidth = 70 };
             Ui.SetCorner(b, i == 0 ? new CornerRadius(6, 0, 0, 6) : i == 2 ? new CornerRadius(0, 6, 6, 0) : new CornerRadius(0));
             if (i > 0) b.Margin = new Thickness(-1, 0, 0, 0);
-            b.ToolTip = tips[i];
             // Checked, not Click: Narrator and other assistive tools toggle the
             // button without a click.
             b.Unchecked += (_, _) => { if (!filling) Update(); };
@@ -210,7 +211,6 @@ public sealed class Header
         }
         segments.VerticalAlignment = VerticalAlignment.Center;
 
-        policies.ToolTip = L.T("Routing: which connections go through the server.");
         policies.VerticalAlignment = VerticalAlignment.Center;
         policies.SelectionChanged += (_, _) =>
         {
@@ -222,7 +222,6 @@ public sealed class Header
         address.Content = Ui.Row(6, addressText, addressIcon);
         address.Padding = new Thickness(6, 4, 6, 4);
         address.VerticalAlignment = VerticalAlignment.Center;
-        address.ToolTip = L.T("The local port for HTTP and SOCKS. Click to copy; change it in Settings.");
         address.Click += (_, _) => CopyAddress();
 
         var choices = Ui.Columns(Ui.Auto, Ui.Auto, -1, Ui.Auto);
@@ -288,6 +287,13 @@ public sealed class Header
         }
         else wash.Background = null;
         testMark.Text = L.T("Test environment");
+        for (int i = 0; i < modes.Length; i++)
+        {
+            modes[i].Content = L.T(modeTitles[i]);
+            modes[i].ToolTip = L.T(modeTips[i]);
+        }
+        policies.ToolTip = L.T("Routing: which connections go through the server.");
+        address.ToolTip = L.T("The local port for HTTP and SOCKS. Click to copy; change it in Settings.");
         testMark.Visibility = s.Test ? Visibility.Visible : Visibility.Collapsed;
 
         headline.Text = st.Headline(s.HelperReady);
@@ -367,9 +373,13 @@ public sealed class Header
             noticeButton.Content = L.T("Install Helper…");
             noticeButton.IsEnabled = !installing;
         }
-        else if (!s.HelperReady && st.Outdated)
+        else if (!s.HelperReady && (st.Outdated || st.CorePending))
         {
-            notice.Text = L.T("The system helper is from another version of Flint and has to be installed again. A tunnel that is on will stop for a moment.");
+            // A helper of this version that runs another core asks for an
+            // install only for the next start: nothing runs then.
+            notice.Text = st.Outdated
+                ? L.T("The system helper is from another version of Flint and has to be installed again. A tunnel that is on will stop for a moment.")
+                : L.T("The system helper runs another core than the chosen one and has to be installed again.");
             noticeButton.Content = L.T("Update Helper…");
             noticeButton.IsEnabled = !installing;
         }

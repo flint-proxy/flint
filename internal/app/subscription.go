@@ -11,13 +11,14 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/oviron/flint/internal/ingest"
-	"github.com/oviron/flint/internal/say"
-	"github.com/oviron/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/ingest"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/store"
 )
 
 // Subscription is a subscription as a front end shows it. The address is a
@@ -33,13 +34,26 @@ type Subscription struct {
 	Agent   string `json:"agent"`
 	Every   int    `json:"every"`
 	Skip    string `json:"skip"`
+	// Reset is when the traffic counts from zero again, unix seconds; 0 when
+	// the provider did not say or the day has passed.
+	Reset int64 `json:"reset"`
+	// Announce is the provider's text, a few lines at most. Support and Page
+	// are https links, opened only at a click; Page may carry the token of
+	// the account, so it is not shown.
+	Announce string `json:"announce"`
+	Support  string `json:"support"`
+	Page     string `json:"page"`
 }
 
 func subscriptions(state store.State) []Subscription {
 	out := []Subscription{}
 	for _, sub := range state.Subscriptions {
 		view := Subscription{Name: sub.Name, Used: sub.Used, Total: sub.Total, Expire: sub.Expire, Problem: sub.Problem,
-			Agent: sub.Agent, Every: sub.Every, Skip: sub.Skip}
+			Agent: sub.Agent, Every: sub.Every, Skip: sub.Skip,
+			Announce: cleanAnnounce(sub.Announce), Support: webLink(sub.Support), Page: webLink(sub.Page)}
+		if sub.Reset > time.Now().Unix() {
+			view.Reset = sub.Reset
+		}
 		if u, err := url.Parse(sub.URL); err == nil {
 			view.Host = u.Host
 		}
@@ -53,10 +67,21 @@ func subscriptions(state store.State) []Subscription {
 
 // The client a provider sees. Providers pick the format by this name; one
 // they do not know gets the plain list of links, which is what is read here.
-const subscriptionAgent = "Flint/0.1"
+const (
+	subscriptionAgent = "Flint/0.1"
+	happAgent         = "Happ/3.6.0"
+	happHWIDHeader    = "x-hwid"
+)
 
 // defaultHours is how often a subscription is read when the provider did not say.
 const defaultHours = 12
+
+// What a provider that limits devices says when it gives no servers. It answers
+// 200 then, and the body may hold a stand-in server whose name is a message.
+var (
+	errNeedsID = say.New("the provider limits devices and wants a device ID, which is not sent with a client name of your own: clear the name in the settings of the subscription")
+	errDevices = say.New("the limit of devices of this subscription is reached: remove one at the provider")
+)
 
 // fetched is what a subscription address answered.
 type fetched struct {
@@ -64,9 +89,73 @@ type fetched struct {
 	title               string
 	hours               int
 	used, total, expire int64
+	reset               int64
+	announce            string
+	support, page       string
 }
 
-func fetch(address, agent string) (fetched, error) {
+// fetchSubscription reads a subscription. When no custom client name is set, it
+// tries the honest Flint agent and the Happ client identity concurrently,
+// keeping the response with more valid servers (and the honest one on a tie).
+func fetchSubscription(st *store.Store, address, agent string) (fetched, error) {
+	if agent != "" {
+		return fetchOne(address, agent, "")
+	}
+	hwid, hwidErr := st.EnsureHWID()
+	var (
+		honestRes, happRes fetched
+		honestErr, happErr error
+		wg                 sync.WaitGroup
+	)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		honestRes, honestErr = fetchOne(address, subscriptionAgent, "")
+	}()
+	if hwidErr == nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			happRes, happErr = fetchOne(address, happAgent, hwid)
+		}()
+	} else {
+		happErr = hwidErr
+	}
+	wg.Wait()
+
+	// The answer to the client that sent an ID is the only one that counts.
+	if errors.Is(honestErr, errNeedsID) {
+		return happRes, happErr
+	}
+	if errors.Is(happErr, errDevices) {
+		if honestErr == nil {
+			if servers, _, _ := ingest.ParseAll(honestRes.body); len(servers) > 0 {
+				return honestRes, nil
+			}
+		}
+		return fetched{}, errDevices
+	}
+
+	if happErr == nil {
+		happServers, _, _ := ingest.ParseAll(happRes.body)
+		if honestErr != nil {
+			if len(happServers) > 0 {
+				return happRes, nil
+			}
+			return fetched{}, honestErr
+		}
+		honestServers, _, _ := ingest.ParseAll(honestRes.body)
+		if len(happServers) > len(honestServers) {
+			return happRes, nil
+		}
+	}
+	if honestErr == nil {
+		return honestRes, nil
+	}
+	return fetched{}, honestErr
+}
+
+func fetchOne(address, agent, hwid string) (fetched, error) {
 	if agent == "" {
 		agent = subscriptionAgent
 	}
@@ -76,6 +165,9 @@ func fetch(address, agent string) (fetched, error) {
 		return out, say.New("the address does not read as one")
 	}
 	req.Header.Set("User-Agent", agent)
+	if hwid != "" {
+		req.Header.Set(happHWIDHeader, hwid)
+	}
 	client := http.Client{Timeout: 20 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -89,6 +181,12 @@ func fetch(address, agent string) (fetched, error) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return out, say.Errorf("the provider answered %s", resp.Status)
+	}
+	if resp.Header.Get("X-Hwid-Max-Devices-Reached") == "true" {
+		return out, errDevices
+	}
+	if resp.Header.Get("X-Hwid-Not-Supported") == "true" {
+		return out, errNeedsID
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
@@ -110,32 +208,124 @@ func fetch(address, agent string) (fetched, error) {
 		case "total":
 			out.total = n
 		case "expire":
-			// A date past what calendars write is not one.
-			if n > 0 && n <= 253402300799 {
-				out.expire = n
-			}
+			out.expire = calendarDay(n)
 		}
 	}
+	if n, err := strconv.ParseInt(strings.TrimSpace(resp.Header.Get("Subscription-Refill-Date")), 10, 64); err == nil {
+		out.reset = calendarDay(n)
+	}
+	out.announce = cleanAnnounce(headerText(resp.Header.Get("Announce")))
+	out.support = webLink(headerText(resp.Header.Get("Support-Url")))
+	out.page = webLink(headerText(resp.Header.Get("Profile-Web-Page-Url")))
 	return out, nil
+}
+
+// calendarDay is unix seconds, or zero for a date past what calendars write.
+func calendarDay(n int64) int64 {
+	if n > 0 && n <= 253402300799 {
+		return n
+	}
+	return 0
+}
+
+// headerText is the text of a header that comes plain or as `base64:`; empty
+// when it does not decode.
+func headerText(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if len(raw) < len("base64:") || !strings.EqualFold(raw[:len("base64:")], "base64:") {
+		return raw
+	}
+	encoded := strings.TrimRight(strings.TrimSpace(raw[len("base64:"):]), "=")
+	for _, enc := range []*base64.Encoding{base64.RawStdEncoding, base64.RawURLEncoding} {
+		if decoded, err := enc.DecodeString(encoded); err == nil {
+			return string(decoded)
+		}
+	}
+	return ""
+}
+
+// The most of an announcement that is kept.
+const (
+	announceRunes = 500
+	announceLines = 12
+)
+
+// cleanAnnounce leaves of a provider's announcement what is safe to show:
+// words and line breaks, without control characters or marks that turn the
+// direction of the text, and no longer than a dialog holds.
+func cleanAnnounce(s string) string {
+	if !utf8.ValidString(s) {
+		return ""
+	}
+	// A header may hold megabytes; the limits below need no more than this.
+	cut := len(s) > 16<<10
+	if cut {
+		s = strings.ToValidUTF8(s[:16<<10], "")
+	}
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n', r == '\u200d': // the joiner holds emoji together
+			return r
+		case r == '\t':
+			return ' '
+		case unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp):
+			return -1
+		}
+		return r
+	}, s)
+	if s = strings.TrimSpace(s); s == "" {
+		return ""
+	}
+	var lines []string
+	for _, line := range strings.Split(s, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" && lines[len(lines)-1] == "" {
+			continue
+		}
+		lines = append(lines, line)
+	}
+	if len(lines) > announceLines {
+		lines, cut = lines[:announceLines], true
+	}
+	runes := []rune(strings.Join(lines, "\n"))
+	if len(runes) > announceRunes {
+		runes, cut = runes[:announceRunes], true
+	}
+	if cut {
+		return strings.TrimSpace(string(runes)) + "…"
+	}
+	return string(runes)
+}
+
+// webLink is a provider's link when it is one a browser may be sent to:
+// https, with a host and no user name to pass for one. Empty otherwise.
+func webLink(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if len(raw) > 2048 {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+		return ""
+	}
+	// A query is kept as it came, and may hold what a terminal obeys or what
+	// turns the text around: a link is printable ASCII only.
+	var link strings.Builder
+	for _, b := range []byte(u.String()) {
+		if b <= ' ' || b >= 0x7f {
+			fmt.Fprintf(&link, "%%%02X", b)
+		} else {
+			link.WriteByte(b)
+		}
+	}
+	return link.String()
 }
 
 // subscriptionTitle reads the display name a provider sends in Profile-Title
 // (plain or `base64:`) or Content-Disposition's filename.
 func subscriptionTitle(h http.Header) string {
-	if raw := strings.TrimSpace(h.Get("Profile-Title")); raw != "" {
-		if len(raw) >= len("base64:") && strings.EqualFold(raw[:len("base64:")], "base64:") {
-			encoded := strings.TrimRight(strings.TrimSpace(raw[len("base64:"):]), "=")
-			for _, enc := range []*base64.Encoding{base64.RawStdEncoding, base64.RawURLEncoding} {
-				if decoded, err := enc.DecodeString(encoded); err == nil {
-					if name := cleanTitle(string(decoded)); name != "" {
-						return name
-					}
-					break
-				}
-			}
-		} else if name := cleanTitle(raw); name != "" {
-			return name
-		}
+	if name := cleanTitle(headerText(h.Get("Profile-Title"))); name != "" {
+		return name
 	}
 	if disp := strings.TrimSpace(h.Get("Content-Disposition")); disp != "" {
 		if _, params, err := mime.ParseMediaType(disp); err == nil {
@@ -177,9 +367,13 @@ func cleanTitle(s string) string {
 // AddSubscription names an address as the source of a new group and reads it.
 // A subscription that gave no server is not kept.
 func AddSubscription(st *store.Store, name, address string) (ImportResult, error) {
-	name, address = strings.TrimSpace(name), strings.TrimSpace(address)
-	u, err := url.Parse(address)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+	name = strings.TrimSpace(name)
+	resolved, err := ingest.ResolveSubscriptionURL(address)
+	if err != nil {
+		return ImportResult{}, err
+	}
+	u, err := url.Parse(resolved)
+	if err != nil {
 		return ImportResult{}, say.New("a subscription address starts with https://")
 	}
 	taken := func(state store.State, candidate string) error {
@@ -205,7 +399,7 @@ func AddSubscription(st *store.Store, name, address string) (ImportResult, error
 		}
 	}
 	// The provider is asked with nothing held: it may take a while.
-	got, err := fetch(address, "")
+	got, err := fetchSubscription(st, resolved, "")
 	if err != nil {
 		return ImportResult{Imported: []Server{}, Failed: []Failure{}}, err
 	}
@@ -220,7 +414,7 @@ func AddSubscription(st *store.Store, name, address string) (ImportResult, error
 		if err := taken(*state, name); err != nil {
 			return err
 		}
-		state.Subscriptions = append(state.Subscriptions, store.Subscription{Name: name, URL: address})
+		state.Subscriptions = append(state.Subscriptions, store.Subscription{Name: name, URL: resolved})
 		result, err = update(state, len(state.Subscriptions)-1, got)
 		return err
 	})
@@ -245,7 +439,7 @@ func UpdateSubscription(st *store.Store, name string) (ImportResult, error) {
 	asked := state.Subscriptions[i]
 	// The provider is asked with nothing held, and what it gave goes into
 	// the state as it is then: a change saved meanwhile stays.
-	got, fetchErr := fetch(asked.URL, asked.Agent)
+	got, fetchErr := fetchSubscription(st, asked.URL, asked.Agent)
 	var result ImportResult
 	var readErr error
 	err = st.Update(func(state *store.State) error {
@@ -314,10 +508,11 @@ func UpdateDue(st *store.Store) (int, error) {
 func EditSubscription(st *store.Store, name, address, agent string, every int, skip string) (ImportResult, error) {
 	address, agent = strings.TrimSpace(address), strings.TrimSpace(agent)
 	if address != "" {
-		u, err := url.Parse(address)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-			return ImportResult{}, say.New("a subscription address starts with https://")
+		resolved, err := ingest.ResolveSubscriptionURL(address)
+		if err != nil {
+			return ImportResult{}, err
 		}
+		address = resolved
 	}
 	if every < 0 || every > 24*30 {
 		return ImportResult{}, say.New("the interval is a number of hours, up to a month")
@@ -331,8 +526,11 @@ func EditSubscription(st *store.Store, name, address, agent string, every int, s
 			return say.Errorf("no subscription %q", name)
 		}
 		sub := &state.Subscriptions[i]
-		if address != "" {
+		if address != "" && address != sub.URL {
 			sub.URL = address
+			// What the old address said is not of the new one.
+			sub.Used, sub.Total, sub.Expire, sub.Reset = 0, 0, 0, 0
+			sub.Announce, sub.Support, sub.Page = "", "", ""
 		}
 		sub.Agent, sub.Every, sub.Skip = agent, every, strings.TrimSpace(skip)
 		return nil
@@ -458,5 +656,6 @@ next:
 	state.Servers = kept
 	sub.Updated, sub.Problem = time.Now(), ""
 	sub.Hours, sub.Used, sub.Total, sub.Expire = got.hours, got.used, got.total, got.expire
+	sub.Reset, sub.Announce, sub.Support, sub.Page = got.reset, got.announce, got.support, got.page
 	return result, nil
 }

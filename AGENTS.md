@@ -2,7 +2,7 @@
 
 Desktop proxy client for macOS, Windows and Linux: a Go engine around the mihomo core
 with a native window per system on top. GPL-3.0. The Android app lives in
-`oviron/flint-android`; this repository shares no code with it yet.
+`flint-proxy/flint-android`; this repository shares no code with it yet.
 
 What exists now: import of servers, routing policies, the config compiler, a
 privileged helper that runs the core for the tunnel (a launchd daemon on macOS,
@@ -18,12 +18,45 @@ menu of Windows and Linux (`internal/tray`).
 
 ## Constraints
 
-- The core is the `compat` layer of `oviron/mihomo`, pinned by the `replace`
-  lines in `go.mod`, the same core the phone runs. Do not move to another layer
-  or to upstream without a decision.
+- The core is `flint-proxy/mihomo`, one branch (`compat`) of upstream mihomo with
+  our fixes, pinned by the `replace` lines in `go.mod`, the same core the phone
+  runs. Do not move it to upstream or add another line of cores without a
+  decision. Its versions are `v<mihomo>-flint.<n>`. After a change of mihomo in
+  `go.mod` run `scripts/cores.sh tidy`, or CI fails. `compat` stays the name of
+  the line in file names and settings (`cores.Compat`), which released apps know.
+- The other line is `concord` (`cores.Concord`), downloaded when the person
+  chooses it: the program `bins/flint` of `flint-proxy/concord`, in Rust, at the
+  revision `internal/cores/lines/concord.json` pins (`scripts/cores.sh concord
+  REVISION`). It speaks the frames and the flags of `cmd/flint-core` itself,
+  with no Go process around it, so the supervisor and the helper treat it as
+  any core. A change of that contract is made in both programs, `API` in both
+  included, and in `cmd/flint-core/contract_test.go`, which holds both to it.
+  A server or a field it cannot run is an error it says; it never connects
+  without it. Its messages repeat the words of `internal/core` and their
+  Russian, by which `telemetry.ErrorKind` sorts them.
+- Cores are released apart from the app, as `core-API.SERIAL` releases of this
+  repository, and the app updates them itself (`internal/cores`).
+  `internal/cores/lines/release.json` is the release the source stands at.
+  `API` is the contract between the app or the helper and a core: raise it by
+  hand when a core built before a change would not serve an app built after it,
+  or the other way round (`cores.ID` says what counts). `SERIAL` grows with the
+  cores; `scripts/cores.sh tidy` raises it when the mihomo or the pinned Concord changes, and
+  `scripts/cores.sh raise` for another change of the core. The app and the
+  helper take a core only of their own API, never one older than they were
+  built with, and only with `SHA256SUMS` signed by both release keys. Root
+  never runs what the user side can change: the helper installer checks the
+  download again itself and writes its own copy (`helper.ChosenCorePath`), and
+  the helper runs that copy only while it fits (`helper.PickCore`), the
+  built-in core otherwise. A choice or an update takes effect at the next
+  start: nothing drops a running connection, and its guard, to switch. A
+  helper with another core than the chosen one is `CorePending`, which asks
+  for an install only before the tunnel starts, unlike `Outdated`.
+- `releases/latest` is what every copy of Flint follows for its own updates: a
+  core release is published with `make_latest: false`, always.
 - An import never drops a field it does not understand: it refuses the entry and
   says which field. A profile that connects with a setting missing is worse
-  than one that does not import.
+  than one that does not import. Only what Xray's client itself ignores, and in
+  its TLS and REALITY settings a key left empty, is passed over.
 - A server keeps its ID across re-import and rename; selections refer to IDs.
 - Entries and compiled configs hold credentials. Files are written `0600`,
   nothing prints an imported line, test fixtures use made-up hosts and keys.
@@ -48,7 +81,9 @@ menu of Windows and Linux (`internal/tray`).
   `helper.Supervisor` (`helper.RunLocal`); `helper.call` sends each request to
   the side it belongs to. The connection lives with the app: quitting turns off
   every mode, and the core of a crashed app ends on its closed stdin. The
-  command line has no supervisor of its own and drives the tunnel only.
+  command line has no supervisor of its own: it hands its requests to the
+  running app (`agent.Control`), starts it without a window when a mode needs
+  it, and works on the files and the helper itself when there is none.
 - Nothing the unprivileged side sends reaches the root core as written: the
   helper accepts only the server shape `ingest` produces and rules `policy`
   produces. A new server field or rule type has to be added to those checks.
@@ -65,8 +100,10 @@ menu of Windows and Linux (`internal/tray`).
   protection or without; with it they stay blocked while the core is down.
   A problem of the sharing alone does not fail the guard: the shared devices
   are blocked and `ShareReporter` says why.
-- A change to the helper's protocol or guard raises `helper.Version` (now
-  14), so the apps ask to install the helper again.
+- A change to the helper's protocol or guard raises `helper.Version`, so the
+  apps ask to install the helper again.
+- A setting the tunnel runs with is named in `control` of `internal/agent`
+  too, or `flintctl` changes it without the window reading the result.
 - While connected, a change made through `app.change` (the chosen server and
   policy, mode, port, LAN, auth, DNS, protection, sharing) is kept only after
   what runs has taken it: an edit the core refuses, such as a port another
@@ -78,6 +115,19 @@ menu of Windows and Linux (`internal/tray`).
   (`store.Hold`, a file lock in the data folder), so programs on one store
   take turns: changes, turning on, removals and restoring a backup. Turning
   off does not wait for it.
+- Telemetry is opt-in: nothing is queued or sent before the person answers
+  (`internal/telemetry`, switches in Settings › System, `flintctl telemetry`),
+  and a build without `build.Channel` sends nothing. Only the host (the app)
+  sends; the helper and `flint-core` only write their crash files, the window
+  has no network code for it. Addresses are not in the code: the embedded
+  `telemetry/endpoints.json` serves a build for 180 days from its `vcs.time`,
+  the copy of the file on `main` (read at most daily, with consent) wins for
+  30 days, and `enabled: false` in it stops every copy. Texts are cleaned by
+  the rules of Android's `TelemetryScrubber`, one to one with the shared cases
+  file `internal/telemetry/testdata/telemetry_scrub_cases.json`; Android is the
+  source of truth, so a rule change goes to both repositories and both case
+  files. Nothing sent may carry a server, key, address, host name, user name
+  or home path; `PRIVACY.md` says what is sent and changes with it.
 - Public files are in English and carry no private context.
 
 ## Layout
@@ -86,6 +136,10 @@ menu of Windows and Linux (`internal/tray`).
 - `internal/policy` — routing policy documents.
 - `internal/compile` — server + policy → the config the core runs.
 - `internal/core` — mihomo inside a process.
+- `internal/cores` — the choice of core and the updates: core releases,
+  downloads and their checks; `flint-core -version` says what a core is.
+  `scripts/cores.sh` writes `release.json`, builds the cores of a core release
+  and checks them.
 - `internal/helper` — the supervisor and its protocol: privileged in the
   helper for the tunnel, in the app for the other modes. It checks the server
   and the rules it is handed and builds the config itself; it links no core
@@ -99,14 +153,22 @@ menu of Windows and Linux (`internal/tray`).
   `portable` beside the program puts it in `data\` next to it.
 - `internal/app` — what the product does; the command line and the windows call
   the same functions here.
-- `cmd/flintctl` — the command line. `cmd/flint-helper` — the supervisor,
+- `cmd/flintctl` — the command line: `engine.go` does a request in the app or
+  here, `output.go` writes it for people or as JSON, `phone.go` asks Flint for
+  Android over adb (its `docs/adb.md` is the contract), `mcp.go` is the MCP
+  server, on the standard library alone. What it answers holds no keys,
+  addresses of servers or subscriptions, or passwords. `cmd/flint-helper` — the supervisor,
   root. `cmd/flint-core` — the core process the supervisor runs.
 - `internal/bridge` — the engine behind one call: a JSON request in, a JSON
   reply out. `bridge` exports it as a C library for the macOS app.
 - `internal/model` — the state a front end draws and the rules for changing
-  it; `internal/agent` serves it to a window in another process, one JSON
-  object per line (up to 16 MB), and the bridge hands the same messages to
-  the macOS app.
+  it; `internal/agent` serves it to a window in another process and to
+  `flintctl`, one JSON object per line (up to 16 MB), and the bridge hands the
+  same messages to the macOS app, which listens for `flintctl` on `app.sock`
+  in its data folder (`internal/agent/dial_*.go` has each system's address).
+- `internal/telemetry` — consent, crash files and their parsing, the queues,
+  the cleaning of texts and the sending to Bugsink and Aptabase; the host only.
+  `telemetry/endpoints.json` — their addresses, embedded in the build.
 - `internal/tray` — the menu of the tray icon and the shield it draws, for the
   Windows and Linux hosts.
 - `internal/wfp`, `internal/winproxy` — the Windows firewall guard and the
@@ -149,7 +211,7 @@ menu of Windows and Linux (`internal/tray`).
 - `l10n` — the strings of every app, keyed by their English text, in the
   macOS formats; `ru.lproj` holds the Russian. The Windows parts read the same
   files, and the Linux window carries them as resources.
-- `assets` — the app icons (`icon-1024.png` and `icon-pirate-1024.png`).
+- `assets` — the app icons (`icon-1024.png`, `icon-dev-1024.png` for the dev channel and `icon-pirate-1024.png`).
 
 ## Checks
 
@@ -157,7 +219,29 @@ menu of Windows and Linux (`internal/tray`).
 make check        # gofmt, go vet, go test
 make app          # tools, bridge, Swift build, dist/Flint.app (ad hoc signed)
 make app-dev      # CHANNEL=dev: dist/Flint Dev.app (io.github.oviron.flint.dev, flint-dev store/port/helper)
+scripts/cores.sh tidy   # after a change of mihomo in go.mod or of concord.json: release.json
 ```
+
+A hand-built copy has no release and downloads no core. It runs the built-in
+one, or a Concord core beside it, `flint-core-concord`, which
+`scripts/cores.sh beside CHECKOUT [PROFILE]` builds from a checkout of
+`flint-proxy/concord` and `make app` puts into the bundle; a release ignores such a
+file. To hold Concord to the contract:
+
+```sh
+FLINT_CONCORD_CORE=$PWD/flint-core-concord go test ./cmd/flint-core
+```
+
+The downloads are checked end to end with a build whose
+`build.Channel` is `release` and whose `release.json` stands below the
+published core release.
+
+A change to telemetry also runs the shared scrub cases (`go test ./internal/telemetry`)
+and, in a test run with a scratch `FLINT_HOME`, checks that nothing is queued
+before consent and that the queues hold their limits. A dev build
+(`CHANNEL=dev`) started with `FLINT_CRASH_TEST=app` (or `core`) crashes on
+purpose, to check that the report reaches Bugsink at the next start; other
+builds ignore it.
 
 The app needs only the Command Line Tools to build. Look at a change to the
 window in the running app before calling it done: `open dist/Flint.app`.
@@ -199,12 +283,18 @@ with `nft` installed; CI skips it.
 CI (`.github/workflows/ci.yml`) runs on `main` and pull requests into
 it, but not for changes to the READMEs, `LICENSE` or `docs/` alone. It runs
 gitleaks; the Go checks on Linux (with `-race`), macOS and Windows; govulncheck
-for every build; and builds the three apps. The Linux job also runs
+for every build; and builds the three apps. It also checks that
+`release.json` follows `go.mod` and `concord.json` and that a built core says what it is. The Linux job also runs
 shellcheck on the scripts, builds the packages, validates the desktop file
 and the metainfo, runs lintian on the deb, and installs each x64 package in a
 clean Ubuntu, Fedora and Arch container, runs `flintctl version` and
 `flint-window --help`, checks the files and removes it. Nothing there starts
 the host, the window or the helper service.
+
+Builds of a pull request to try by hand: give it the label `test builds`, and
+`test-builds.yml` makes Flint Dev for macOS arm64, Windows x64 and Linux x64,
+with the released Concord core beside the built-in one, as artifacts of its
+run, again after each push while the label is there.
 
 A `v*` tag runs `release.yml`: the version comes from the tag, the notes from
 the tag's section in `CHANGELOG.md` (rename `[Unreleased]` to the version
@@ -212,8 +302,21 @@ before tagging). Linux packages are built on Ubuntu 24.04 runners of each
 architecture. Third-party actions are pinned by SHA. Only its builds carry
 `build.Channel=release` and look for updates (`internal/update`): installed
 macOS and Windows copies install them, Linux and portable copies open the
-release page. After it publishes, `make sign-release TAG=v…` checks the
-attestation of `SHA256SUMS` and signs it with the Ed25519 key in the
-maintainer's keychain, which CI never gets. The public half is
-`update.PublicKey`; a release whose `SHA256SUMS.sig` is missing or does not
-check is not offered.
+release page. It signs `SHA256SUMS` with the Ed25519 and ML-DSA-65 release
+keys before it publishes, so nothing else is needed. The public halves are
+`update.PublicKey` and `update.MLDSA65PublicKey`; a release whose
+`SHA256SUMS.sig` is missing or does not check is not offered, nor one whose
+ML-DSA-65 signature is there and does not check.
+
+A new core alone needs no release of the app: after the change is on `main`,
+tag it `core-$(scripts/cores.sh release)`. `core-release.yml` builds both
+lines for five systems, runs them, signs the sums with the same two keys and
+publishes them; nothing else is needed. Started by hand (`workflow_dispatch`)
+it stops before the signing. The revision of Concord has to be on `main` of
+its repository first. The keys are secrets of the `core-signing`
+environment, which only `v*` and `core-*` tags may use, and only the `sign`
+job of each workflow reads them. `make sign-release TAG=…` checks the
+attestation of `SHA256SUMS` and signs a published release again with the
+copies in the maintainer's keychain. Flint
+offers a core only once both signatures are there. A release of the app comes after the core release its source stands at,
+and `release.yml` refuses to start without it.

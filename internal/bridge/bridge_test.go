@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oviron/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/helper"
 )
 
 // isolated gives the engine its own store and no helper to reach.
@@ -69,8 +69,12 @@ func TestWindowFlow(t *testing.T) {
 	if link := handle(t, Request{Op: "link", Server: second.ID}).Link; !strings.HasPrefix(link, "vless://") || !strings.Contains(link, "b.example") {
 		t.Fatalf("link %q", link)
 	}
-	if v := handle(t, Request{Op: "remove", Server: second.ID}).View; len(v.Servers) != 1 {
+	v := handle(t, Request{Op: "remove", Server: second.ID}).View
+	if len(v.Servers) != 1 {
 		t.Fatalf("servers after remove: %+v", v.Servers)
+	}
+	if v := handle(t, Request{Op: "setGroup", Servers: []string{v.Servers[0].ID}, Group: "Travel"}).View; v.Servers[0].Group != "Travel" {
+		t.Fatalf("servers after setGroup: %+v", v.Servers)
 	}
 }
 

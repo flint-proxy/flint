@@ -16,7 +16,8 @@ import (
 	"runtime"
 	"syscall"
 
-	"github.com/oviron/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/telemetry/crash"
 )
 
 func main() {
@@ -35,6 +36,15 @@ func main() {
 	if err := os.Chmod(helper.StateDir(), 0o711); err != nil {
 		log.Fatal(err)
 	}
+	// A fatal error of the helper, or of the tunnel's core, goes to a file
+	// of the user it serves, which the app reads and sends; the helper itself
+	// sends nothing. No one else can read them.
+	for _, path := range []string{helper.HelperCrashLog(), helper.CoreCrashLog(helper.StateDir())} {
+		if err := crash.Own(path, *uid); err != nil {
+			log.Printf("crash file: %v", err)
+		}
+	}
+	crash.Output(helper.HelperCrashLog())
 	// The log is one file that only grows; a helper that starts finds it
 	// large and starts it anew. The system keeps the file open for appending,
 	// so cutting it here is safe.
@@ -59,7 +69,11 @@ func main() {
 		log.Fatal(err)
 	}
 
-	sup := &helper.Supervisor{CorePath: *corePath, TunnelOnly: true, Guard: helper.NewGuard(), SystemProxy: helper.NewSystemProxy(), UserUID: *uid, AfterTunnel: helper.ClearTunnel}
+	// The core chosen in place of the built-in one, when it is of this build.
+	core := helper.PickCore(*corePath)
+	log.Printf("core: %s", core)
+	helper.LearnCore(core)
+	sup := &helper.Supervisor{CorePath: core, TunnelOnly: true, Guard: helper.NewGuard(), SystemProxy: helper.NewSystemProxy(), UserUID: *uid, AfterTunnel: helper.ClearTunnel}
 	if sup.Guard != nil {
 		// The guard tells the core from everyone else by its group.
 		sup.CoreGID = helper.CoreGID

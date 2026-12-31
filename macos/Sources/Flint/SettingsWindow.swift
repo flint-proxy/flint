@@ -38,6 +38,153 @@ private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
+/// One core in Settings: its name, its version and what it is for, and on the
+/// right what can be done with it, or that it is the one in use.
+private final class CoreRow: NSView {
+    let id: String
+    var onUse: ((String) -> Void)?
+    var onRemove: ((String) -> Void)?
+    var onUpdate: ((String) -> Void)?
+    private let name = NSTextField(labelWithString: "")
+    private let builtInTag = NSBox()
+    private let version = WrappingLabel(text: "")
+    private let about = WrappingLabel(text: "")
+    private let problem = WrappingLabel(text: "")
+    private let inUse = NSTextField(labelWithString: "")
+    private let progress = NSTextField(labelWithString: "")
+    private let use = NSButton(title: L("Use"), target: nil, action: nil)
+    private let remove = NSButton(title: L("Remove"), target: nil, action: nil)
+    private let download = NSButton(title: L("Download"), target: nil, action: nil)
+    private let update = NSButton(title: L("Update"), target: nil, action: nil)
+
+    init(id: String) {
+        self.id = id
+        super.init(frame: .zero)
+        // Product names, not translated.
+        name.stringValue = ["compat": "mihomo", "concord": "Concord"][id] ?? id
+        let tagText = NSTextField(labelWithString: L("Built in"))
+        tagText.font = .systemFont(ofSize: 10, weight: .medium)
+        tagText.textColor = .secondaryLabelColor
+        builtInTag.boxType = .custom
+        builtInTag.titlePosition = .noTitle
+        builtInTag.borderWidth = 0
+        builtInTag.cornerRadius = 4
+        builtInTag.fillColor = .quaternaryLabelColor
+        builtInTag.contentViewMargins = .zero
+        tagText.translatesAutoresizingMaskIntoConstraints = false
+        builtInTag.contentView?.addSubview(tagText)
+        NSLayoutConstraint.activate([
+            tagText.topAnchor.constraint(equalTo: builtInTag.topAnchor, constant: 1),
+            tagText.bottomAnchor.constraint(equalTo: builtInTag.bottomAnchor, constant: -1),
+            tagText.leadingAnchor.constraint(equalTo: builtInTag.leadingAnchor, constant: 5),
+            tagText.trailingAnchor.constraint(equalTo: builtInTag.trailingAnchor, constant: -5),
+        ])
+        let titleLine = NSStackView(views: [name, builtInTag])
+        titleLine.orientation = .horizontal
+        titleLine.spacing = 6
+        titleLine.alignment = .centerY
+        titleLine.setHuggingPriority(.required, for: .horizontal)
+        for label in [version, about] {
+            label.font = .systemFont(ofSize: 11)
+            label.textColor = .secondaryLabelColor
+        }
+        about.stringValue = Self.about[id] ?? ""
+        problem.font = .systemFont(ofSize: 11)
+        problem.textColor = .systemRed
+        let words = NSStackView(views: [titleLine, version, about, problem])
+        words.orientation = .vertical
+        words.alignment = .leading
+        words.spacing = 3
+        for label in [version, about, problem] {
+            label.widthAnchor.constraint(equalTo: words.widthAnchor).isActive = true
+        }
+
+        // Not a button: the one in use is chosen already.
+        let inUseText = NSMutableAttributedString()
+        let accent = NSImage.SymbolConfiguration(paletteColors: [.white, .controlAccentColor])
+        if let check = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil)?.withSymbolConfiguration(accent) {
+            let attachment = NSTextAttachment()
+            attachment.image = check
+            inUseText.append(NSAttributedString(attachment: attachment))
+            inUseText.append(NSAttributedString(string: " "))
+        }
+        inUseText.append(NSAttributedString(string: L("In use"), attributes: [.foregroundColor: NSColor.secondaryLabelColor, .font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]))
+        inUse.attributedStringValue = inUseText
+        progress.textColor = .secondaryLabelColor
+        progress.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        for (button, action) in [(use, #selector(useClicked)), (download, #selector(useClicked)), (remove, #selector(removeClicked)), (update, #selector(updateClicked))] {
+            button.target = self
+            button.action = action
+        }
+        let control = NSStackView(views: [inUse, progress, remove, use, download, update])
+        for view in control.arrangedSubviews { view.setContentHuggingPriority(.required, for: .horizontal) }
+        control.orientation = .horizontal
+        control.spacing = 8
+
+        words.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // A stack view hugs by its own priority, not the content one.
+        control.setHuggingPriority(.required, for: .horizontal)
+        control.setContentCompressionResistancePriority(.required, for: .horizontal)
+        words.translatesAutoresizingMaskIntoConstraints = false
+        control.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(words)
+        addSubview(control)
+        NSLayoutConstraint.activate([
+            words.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            words.trailingAnchor.constraint(equalTo: control.leadingAnchor, constant: -16),
+            words.topAnchor.constraint(equalTo: topAnchor, constant: 11),
+            words.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -11),
+            control.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            control.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: 11),
+            control.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -11),
+            control.centerYAnchor.constraint(equalTo: words.centerYAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    private static let about = [
+        "compat": L("The fingerprints of current browsers and fixes for Xray servers included."),
+        "concord": L("Uses less memory and is newer than mihomo. Without REALITY, the fingerprints of Firefox and Safari run as Chrome's."),
+    ]
+
+    /// The one in use is the one the next start runs, so a line that is
+    /// chosen but not downloaded never looks chosen. waiting: a request for
+    /// this line has no reply yet.
+    /// chosen: the person's choice. A line in use that is not chosen runs
+    /// only until the chosen one is downloaded, so it can still be chosen.
+    func show(_ line: CoreLine, inUse used: Bool, chosen: Bool, waiting: Bool) {
+        let builtIn = line.builtIn ?? false
+        // A newer build of the built-in line runs in its place until the
+        // person goes back to the one the app carries.
+        let downloaded = line.downloaded ?? false
+        let newer = line.update ?? ""
+        builtInTag.isHidden = !builtIn || downloaded
+        version.stringValue = line.mihomo
+        if !newer.isEmpty { version.stringValue += " · " + String(format: L("%@ is available"), newer) }
+        version.isHidden = line.mihomo.isEmpty
+        problem.stringValue = line.error ?? ""
+        problem.isHidden = (line.error ?? "").isEmpty
+        let downloading = line.state == "downloading"
+        let ready = line.state == "ready"
+        inUse.isHidden = !used
+        progress.isHidden = !downloading
+        progress.stringValue = String(format: L("Downloading… %d%%"), Int(((line.progress ?? 0) * 100).rounded(.down)))
+        use.isHidden = chosen || !ready
+        remove.isHidden = !ready || !downloaded || (!builtIn && (used || chosen))
+        remove.title = builtIn ? L("Use Built-In") : L("Remove")
+        download.isHidden = used || ready || downloading
+        update.isHidden = !ready || newer.isEmpty
+        for button in [use, remove, download, update] { button.isEnabled = !waiting }
+    }
+
+    @objc private func useClicked() { onUse?(id) }
+    @objc private func removeClicked() { onRemove?(id) }
+    @objc private func updateClicked() { onUpdate?(id) }
+}
+
 private final class SettingsTabController: NSTabViewController {
     var onBeforeSwitch: (() -> Bool)?
 
@@ -81,10 +228,25 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private let updateNote = WrappingLabel(text: "")
     private let updateButton = NSButton(title: L("Check Now"), target: nil, action: nil)
     private let autoUpdate = NSSwitch()
+    private let crashesSwitch = NSSwitch()
+    private let statsSwitch = NSSwitch()
+    private let reportsNote = WrappingLabel(text: "")
+    private let reportButton = NSButton(title: L("Report a Problem…"), target: nil, action: nil)
+    private let clearButton = NSButton(title: L("Delete Unsent"), target: nil, action: nil)
+    private let privacyButton = NSButton(title: L("What Is Sent…"), target: nil, action: nil)
+    private var telemetryOn: NSView!
+    private var telemetryOff: NSView!
     private let pirateIcon = NSSwitch()
     private let saveBackupButton = NSButton(title: L("Save a Backup…"), target: nil, action: nil)
     private let restoreBackupButton = NSButton(title: L("Restore from a Backup…"), target: nil, action: nil)
     private let licenseButton = NSButton(title: L("Source & License…"), target: nil, action: nil)
+    /// The Core section: its panel is built again when the lines change.
+    private let coreSection = NSStackView()
+    private var corePanel: NSView?
+    private var coreRows: [CoreRow] = []
+    private let coreNote = WrappingLabel(text: "")
+    /// Lines whose useCore or removeCore has no reply yet.
+    private var coreWaiting: Set<String> = []
 
     init() {
         let window = NSWindow(
@@ -127,6 +289,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         updateButton.action = #selector(updateClicked)
         autoUpdate.target = self
         autoUpdate.action = #selector(autoUpdateChanged)
+        for (control, action) in [(crashesSwitch, #selector(crashesChanged)), (statsSwitch, #selector(statsChanged))] {
+            control.target = self
+            control.action = action
+        }
+        for (button, action) in [(reportButton, #selector(reportClicked)), (clearButton, #selector(clearClicked)), (privacyButton, #selector(privacyClicked))] {
+            button.target = self
+            button.action = action
+        }
         pirateIcon.target = self
         pirateIcon.action = #selector(pirateIconChanged)
         saveBackupButton.target = self
@@ -165,11 +335,30 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let backupButtons = NSStackView(views: [saveBackupButton, restoreBackupButton])
         backupButtons.orientation = .horizontal
         backupButtons.spacing = 8
+        let reportButtons = NSStackView(views: [reportButton, clearButton, privacyButton])
+        reportButtons.orientation = .horizontal
+        reportButtons.spacing = 8
+        telemetryOn = group([
+            row(L("Send crash reports"),
+                L("When Flint, its core or its helper fails. Otherwise a crash stays on this computer and Flint offers to send it."),
+                crashesSwitch),
+            row(L("Send usage statistics"),
+                L("Short events such as a start or a connection, with fixed labels: no names, addresses or IDs."),
+                statsSwitch),
+            stackedRow(WrappingLabel(text: L("Reports and statistics")), reportsNote, reportButtons),
+        ])
+        telemetryOff = group([
+            stackedRow(WrappingLabel(text: L("Reports and statistics")),
+                       WrappingLabel(text: L("This build sends nothing: only Flint's own builds send reports.")), nil),
+        ])
         let system = tabPage([
             group([
                 row(updateTitle, updateNote, updateButton),
                 row(L("Check for updates automatically"), L("Once a day, on GitHub."), autoUpdate),
             ]),
+            coreSection,
+            telemetryOn,
+            telemetryOff,
             group([
                 stackedRow(L("Backup"),
                     L("The backup holds the keys of your servers and the addresses of your subscriptions. Keep it where others cannot read it."),
@@ -182,10 +371,28 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             ]),
             group([
                 row(L("License"),
-                    L("GNU GPL-3.0, without warranty. Powered by mihomo (GPL-3.0) and WireGuard WFP (MIT)."),
+                    L("GNU GPL-3.0, without warranty. Powered by mihomo and Concord (GPL-3.0) and WireGuard WFP (MIT)."),
                     licenseButton),
             ]),
         ])
+
+        coreSection.orientation = .vertical
+        coreSection.alignment = .leading
+        coreSection.spacing = 6
+        coreNote.font = .systemFont(ofSize: 11)
+        coreNote.textColor = .secondaryLabelColor
+        // The notes sit under the panel, in line with its words.
+        let notePad = NSView()
+        coreNote.translatesAutoresizingMaskIntoConstraints = false
+        notePad.addSubview(coreNote)
+        NSLayoutConstraint.activate([
+            coreNote.topAnchor.constraint(equalTo: notePad.topAnchor),
+            coreNote.bottomAnchor.constraint(equalTo: notePad.bottomAnchor),
+            coreNote.leadingAnchor.constraint(equalTo: notePad.leadingAnchor, constant: 14),
+            coreNote.trailingAnchor.constraint(equalTo: notePad.trailingAnchor, constant: -14),
+        ])
+        coreSection.addArrangedSubview(notePad)
+        notePad.widthAnchor.constraint(equalTo: coreSection.widthAnchor).isActive = true
 
         let tabs = SettingsTabController()
         tabs.tabStyle = .toolbar
@@ -335,11 +542,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     /// A row whose action buttons sit cleanly below its full-width description.
     private func stackedRow(_ title: String, _ note: String, _ footer: NSView) -> NSView {
-        let heading = WrappingLabel(text: title)
-        let body = WrappingLabel(text: note)
+        stackedRow(WrappingLabel(text: title), WrappingLabel(text: note), footer)
+    }
+
+    /// The same with labels the caller keeps; with no footer it is words alone.
+    private func stackedRow(_ heading: NSTextField, _ body: NSTextField, _ footer: NSView?) -> NSView {
         body.font = .systemFont(ofSize: 11)
         body.textColor = .secondaryLabelColor
-        let column = NSStackView(views: [heading, body, footer])
+        let column = NSStackView(views: [heading, body] + (footer.map { [$0] } ?? []))
         column.orientation = .vertical
         column.alignment = .leading
         column.spacing = 8
@@ -423,6 +633,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         saveBackupButton.isEnabled = !Model.shared.busy
         restoreBackupButton.isEnabled = !Model.shared.busy
         updateUpdate()
+        updateCores()
+        updateTelemetry()
         removeHelper.isEnabled = Model.shared.status.installed && !Model.shared.status.running && !Model.shared.status.blocked && !Model.shared.busy && !removing
         // A value the engine refused is said once, by the window.
         if let problem = Model.shared.problem, let window, window.attachedSheet == nil, window.isKeyWindow {
@@ -466,6 +678,107 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         autoUpdate.isEnabled = u.enabled
     }
 
+    /// One row per core, only those it has in a copy that cannot
+    /// download the others, and what holds back the choice.
+    private func updateCores() {
+        guard let cores = Model.shared.cores else {
+            coreSection.isHidden = true
+            return
+        }
+        coreSection.isHidden = false
+        let lines = cores.lines.filter { cores.canDownload || $0.state == "ready" }
+        if lines.map(\.id) != coreRows.map(\.id) {
+            coreRows = lines.map { line in
+                let row = CoreRow(id: line.id)
+                row.onUse = { [weak self] in self?.useCore($0) }
+                row.onRemove = { [weak self] in self?.removeCore($0) }
+                row.onUpdate = { [weak self] in self?.updateCore($0) }
+                return row
+            }
+            corePanel?.removeFromSuperview()
+            let panel = group([stackedRow(WrappingLabel(text: L("Core")),
+                WrappingLabel(text: L("The program that carries your traffic. New builds come apart from Flint's own updates; each is checked against its release's signature.")), nil)] + coreRows)
+            coreSection.insertArrangedSubview(panel, at: 0)
+            panel.widthAnchor.constraint(equalTo: coreSection.widthAnchor).isActive = true
+            corePanel = panel
+        }
+        for (row, line) in zip(coreRows, lines) {
+            row.show(line, inUse: line.id == cores.active, chosen: line.id == cores.selected, waiting: coreWaiting.contains(line.id))
+        }
+
+        let status = Model.shared.status
+        var notes: [String] = []
+        if !cores.canDownload {
+            notes.append(L("Other cores and updates come with the releases on GitHub; this copy was built by hand."))
+        }
+        // The helper's note says more: the next connection alone does not bring the chosen core.
+        if status.corePending == true {
+            notes.append(L("The tunnel runs the chosen core once the helper is updated."))
+        } else if status.running, let running = status.core, !(running.line ?? "").isEmpty,
+                  running.line != cores.active || cores.lines.contains(where: { $0.id == running.line && !$0.mihomo.isEmpty && $0.mihomo != running.mihomo }) {
+            notes.append(L("Takes effect at the next connection."))
+        }
+        coreNote.stringValue = notes.joined(separator: "\n")
+        coreNote.superview?.isHidden = notes.isEmpty
+    }
+
+    private func useCore(_ line: String) {
+        coreWaiting.insert(line)
+        updateCores()
+        Model.shared.useCore(line) { [weak self] error in self?.coreReplied(line, error) }
+    }
+
+    private func updateCore(_ line: String) {
+        coreWaiting.insert(line)
+        updateCores()
+        Model.shared.updateCore(line) { [weak self] error in self?.coreReplied(line, error) }
+    }
+
+    private func removeCore(_ line: String) {
+        coreWaiting.insert(line)
+        updateCores()
+        Model.shared.removeCore(line) { [weak self] error in self?.coreReplied(line, error) }
+    }
+
+    private func coreReplied(_ line: String, _ error: String?) {
+        coreWaiting.remove(line)
+        updateCores()
+        if let error, !error.isEmpty, let window, window.isVisible, window.attachedSheet == nil {
+            let alert = NSAlert()
+            alert.messageText = L("The core was not changed")
+            alert.informativeText = error
+            alert.beginSheetModal(for: window)
+        }
+    }
+
+    private func updateTelemetry() {
+        let t = Model.shared.telemetry
+        telemetryOn.isHidden = !t.enabled
+        telemetryOff.isHidden = t.enabled
+        crashesSwitch.state = t.crashes ? .on : .off
+        statsSwitch.state = t.stats ? .on : .off
+        reportsNote.stringValue = t.queued > 0
+            ? String(format: L("Waiting to be sent: %d"), t.queued)
+            : L("Nothing is waiting to be sent.")
+        clearButton.isEnabled = t.queued > 0
+    }
+
+    @objc private func crashesChanged() {
+        Model.shared.setConsent(crashes: crashesSwitch.state == .on)
+    }
+
+    @objc private func statsChanged() {
+        Model.shared.setConsent(stats: statsSwitch.state == .on)
+    }
+
+    @objc private func reportClicked() {
+        if let window { ReportSheet.present(on: window) }
+    }
+
+    @objc private func clearClicked() { Model.shared.clearTelemetry() }
+
+    @objc private func privacyClicked() { openPrivacy() }
+
     @objc private func updateClicked() {
         let u = Model.shared.update
         guard u.latest != nil else {
@@ -495,7 +808,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc private func openLicense() {
-        if let url = URL(string: "https://github.com/oviron/flint/blob/main/LICENSE") {
+        if let url = URL(string: "https://github.com/flint-proxy/flint/blob/main/LICENSE") {
             NSWorkspace.shared.open(url)
         }
     }

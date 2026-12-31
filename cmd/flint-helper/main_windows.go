@@ -16,7 +16,8 @@ import (
 	winio "github.com/tailscale/go-winio"
 	"golang.org/x/sys/windows/svc"
 
-	"github.com/oviron/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/telemetry/crash"
 )
 
 // ServiceName is the name the helper is installed under.
@@ -73,6 +74,9 @@ func start(sid, corePath string, console io.Writer) (*running, error) {
 	if err := helper.PrepareDirs(sid); err != nil {
 		return nil, err
 	}
+	// A fatal error of the helper goes to a file the user it serves can
+	// read, as the log, for the app to send; the helper itself sends nothing.
+	crash.Output(helper.HelperCrashLog())
 	r := &running{}
 	var out io.Writer = console
 	if console == nil {
@@ -93,11 +97,19 @@ func start(sid, corePath string, console io.Writer) (*running, error) {
 		return nil, err
 	}
 	r.listener = listener
+	// The core chosen in place of the built-in one, when it is of this
+	// build. The guard lets through the program that runs. The system proxy
+	// is set by the built-in core run as the user, who may not read the
+	// chosen copy.
+	builtIn := corePath
+	corePath = helper.PickCore(corePath)
+	log.Printf("core: %s", corePath)
+	helper.LearnCore(corePath)
 	r.sup = &helper.Supervisor{
 		CorePath:    corePath,
 		TunnelOnly:  true,
 		Guard:       helper.NewWindowsGuard(corePath),
-		SystemProxy: helper.NewWindowsProxy(sid, corePath),
+		SystemProxy: helper.NewWindowsProxy(sid, builtIn),
 		UserSID:     sid,
 		Log:         out,
 	}

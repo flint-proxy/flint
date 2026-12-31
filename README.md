@@ -1,18 +1,16 @@
 <div align="center">
 
-<img src="assets/icon-1024.png" alt="Flint" width="128" height="128">
-
-# Flint
+<a href="https://github.com/flint-proxy"><img src="https://raw.githubusercontent.com/flint-proxy/.github/main/brand/banner-flint.jpg" alt="Flint: native proxy client for macOS, Windows and Linux" width="100%"></a>
 
 **Native desktop proxy client for macOS, Windows and Linux, built on the mihomo core.**
 
 **English** · [Русский](README.ru.md)
 
 <p>
-  <a href="https://github.com/oviron/flint/releases/latest"><img src="https://img.shields.io/github/v/release/oviron/flint?style=flat-square&color=FF6B00&logo=github" alt="Latest Release"></a>
-  <a href="https://github.com/oviron/flint/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/oviron/flint/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI Status"></a>
-  <a href="https://github.com/oviron/flint/releases/latest"><img src="https://img.shields.io/badge/platforms-macOS%2015%2B%20%7C%20Windows%2010%2B%20%7C%20Linux-162B3D?style=flat-square" alt="Platforms"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/oviron/flint?style=flat-square&color=2B6CB0" alt="GPL-3.0 License"></a>
+  <a href="https://github.com/flint-proxy/flint/releases/latest"><img src="https://img.shields.io/github/v/release/flint-proxy/flint?style=flat-square&color=FF6B00&logo=github" alt="Latest Release"></a>
+  <a href="https://github.com/flint-proxy/flint/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/flint-proxy/flint/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI Status"></a>
+  <a href="https://github.com/flint-proxy/flint/releases/latest"><img src="https://img.shields.io/badge/platforms-macOS%2015%2B%20%7C%20Windows%2010%2B%20%7C%20Linux-162B3D?style=flat-square" alt="Platforms"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/flint-proxy/flint?style=flat-square&color=2B6CB0" alt="GPL-3.0 License"></a>
 </p>
 
 <p>
@@ -22,7 +20,7 @@
   <a href="#updates--verification">Verification</a> ·
   <a href="#how-it-runs">Architecture</a> ·
   <a href="#building-from-source">Build</a> ·
-  <a href="https://github.com/oviron/flint-android">Android App</a>
+  <a href="https://github.com/flint-proxy/flint-android">Android App</a>
 </p>
 
 <br>
@@ -39,18 +37,21 @@
 
 Flint pairs a single shared Go engine with a genuine native window on each OS: **AppKit** on macOS, **WPF** (.NET Framework 4.8) on Windows, and **GTK 4 with libadwaita** on Linux. No Electron, no embedded browser, no bundled runtime. Closing the window releases its memory while Flint stays in the menu bar, notification area or tray.
 
-Under the hood, Flint runs the `compat` layer of [oviron/mihomo](https://github.com/oviron/mihomo), the same core as the companion Android app, [oviron/flint-android](https://github.com/oviron/flint-android).
+Under the hood, Flint runs [flint-proxy/mihomo](https://github.com/flint-proxy/mihomo), mihomo v1.19.36 with current browser fingerprints and fixes for Xray-core servers, the same core as the companion Android app, [flint-proxy/flint-android](https://github.com/flint-proxy/flint-android). A second core, [Concord](https://github.com/flint-proxy/concord), can be chosen instead; see [Core](#core).
 
 ## Features
 
-- **Strict, lossless import:** accepts share links (`VLESS`, `Hysteria2`, `TUIC`, `Trojan`, `Shadowsocks`, `VMess`), base64 subscriptions, Xray JSON, Clash YAML, Throne entries, and QR codes. If an entry contains a field Flint does not understand, it refuses that entry and names the field instead of silently connecting with a dropped setting. Legacy or 128-bit ciphers (`aes-128-*`, VMess `auto`, legacy Shadowsocks stream ciphers) import normally with a non-blocking warning recommending `aes-256-gcm`, `2022-blake3-aes-256-gcm`, `chacha20-poly1305`, or `VLESS + TLS/REALITY`.
+- **Strict, lossless import:** accepts share links (`VLESS`, `Hysteria2`, `TUIC`, `Trojan`, `Shadowsocks`, `VMess`), base64 subscriptions, flat and full Xray JSON configs, Clash YAML, Throne entries, and QR codes. If an entry contains a field Flint does not understand, it refuses that entry and names the field instead of silently connecting with a dropped setting. Legacy or 128-bit ciphers (`aes-128-*`, VMess `auto`, legacy Shadowsocks stream ciphers) import normally with a non-blocking warning recommending `aes-256-gcm`, `2022-blake3-aes-256-gcm`, `chacha20-poly1305`, or `VLESS + TLS/REALITY`.
 - **Three connection modes:**
   - **Port Only** *(default)* — local HTTP/SOCKS5 mixed port (`127.0.0.1:7890`), leaving OS settings untouched.
   - **System Proxy** — local port plus OS proxy settings pointed at it, restored automatically on disconnect. On Linux this works in GNOME and KDE Plasma.
   - **TUN** — whole-host tunnel with an optional kill-switch guard (`pf` on macOS, WFP on Windows, nftables on Linux) that blocks leaks including IPv6, even if the core crashes. The tunnel can also carry devices on the computer's hotspot — see [Share the Tunnel](#share-the-tunnel).
 - **Routing policies & visual editor:** switch between built-in policies (*Russia direct*, *Local addresses direct*, *Everything through the server*) or write your own using domain lists, GeoSite/GeoIP rule sets, and raw mihomo rules.
 - **Real latency & exit inspection:** measures warm-connection response times, detects each server's actual exit country and IP, tracks live upload/download throughput, and lets you inspect or close individual connections.
-- **Subscriptions & backups:** scheduled subscription updates with traffic quota display (`Subscription-Userinfo`), plus full JSON backups. A backup holds your server keys and is not encrypted: Flint saves it readable only by your user, so keep it where file permissions are enforced (not, for example, on a FAT or exFAT USB stick or a drive that ignores ownership).
+- **Subscriptions & server groups:** scheduled subscription updates with traffic quota, reset date, announcement and support link of the provider (`Subscription-Userinfo`, `Subscription-Refill-Date`, `Announce`, `Support-Url`), support for Happ-gated subscriptions and `happ://add/` wrapper links (excluding encrypted `happ://crypt*`), collapsible group headers on All Servers, manual server folders (*Move to Group…* and `flintctl group`), plus full JSON backups. A backup holds your server keys and is not encrypted: Flint saves it readable only by your user, so keep it where file permissions are enforced (not, for example, on a FAT or exFAT USB stick or a drive that ignores ownership).
+- **Two cores that update on their own:** mihomo is built in, and Concord is downloaded when you choose it. Core releases, apart from the app's, bring newer builds of both for every system. Flint takes only the ones that fit its version and whose Ed25519 and ML-DSA-65 signatures check; see [Core](#core).
+- **Optional reports:** crash reports and usage statistics are off until you agree, and are cleaned of your servers, keys and addresses; see [PRIVACY.md](PRIVACY.md).
+- **Scripts & AI agents:** everything is in the command line too, with JSON answers, and an MCP server lets an AI agent run Flint here and on your Android phone; see [Command Line & AI Agents](#command-line--ai-agents).
 - **Built for daily desktop use:** quick controls in the menu bar or tray, global connect shortcut (macOS and Windows), launch at login, optional LAN sharing with Basic/SOCKS5 authentication, English & Russian UI, and an optional **Captain Flint** pirate icon in Settings.
 
 ## Screenshots
@@ -86,7 +87,7 @@ Under the hood, Flint runs the `compat` layer of [oviron/mihomo](https://github.
         <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/linux-settings-light.png">
         <img src="docs/screenshots/linux-settings-dark.png" alt="Settings on Linux" width="420">
       </picture>
-      <br><sub><b>Settings on Linux</b> — leak protection, port & DNS</sub>
+      <br><sub><b>Settings on Linux</b> — the core, updates & privacy</sub>
     </td>
   </tr>
 </table>
@@ -94,7 +95,7 @@ Under the hood, Flint runs the `compat` layer of [oviron/mihomo](https://github.
 
 ## Install
 
-Download the latest build from [GitHub Releases](https://github.com/oviron/flint/releases/latest).
+Download the latest build from [GitHub Releases](https://github.com/flint-proxy/flint/releases/latest).
 
 | Platform | Artifact | Requirements & Notes |
 | :--- | :--- | :--- |
@@ -154,7 +155,7 @@ rm -rf ~/.config/flint ~/.config/autostart/io.github.oviron.flint.desktop
 - **Linux:** the packages carry no package signature, and Flint has no package repository yet. Before installing, check the file against `SHA256SUMS` and its attestation (see [Updates & Verification](#updates--verification)):
   ```sh
   sha256sum -c SHA256SUMS --ignore-missing
-  gh attestation verify Flint-X.Y.Z-linux-x64.deb -R oviron/flint
+  gh attestation verify Flint-X.Y.Z-linux-x64.deb -R flint-proxy/flint
   ```
 
 </details>
@@ -178,24 +179,20 @@ rm -rf ~/.config/flint ~/.config/autostart/io.github.oviron.flint.desktop
 
 ## Updates & Verification
 
-Flint checks GitHub Releases once a day (configurable in Settings). Installed macOS and Windows copies download, verify, and apply updates automatically; portable copies open the release page. On Linux, Flint offers the new version in the tray menu and in Settings and opens its release page when you choose it; install the new package with your package manager, and a running Flint restarts as the new version by itself.
+Flint checks GitHub Releases once a day (configurable in Settings). Installed macOS and Windows copies offer the new version in the menu and in Settings, and download, verify and install it when you choose it; portable copies open the release page. On Linux, Flint offers the new version in the tray menu and in Settings and opens its release page when you choose it; install the new package with your package manager, and a running Flint restarts as the new version by itself.
 
 An update is only offered and installed if:
-1. `SHA256SUMS.sig` verifies against the project's **Ed25519** public key compiled into Flint.
+1. `SHA256SUMS.sig` verifies against the project's **Ed25519** public key compiled into Flint, and `SHA256SUMS.mldsa65.sig`, when the release has it, against its **ML-DSA-65** key.
 2. The downloaded archive matches the SHA-256 digest in the signed `SHA256SUMS`.
 
 Every release also publishes GitHub **SLSA build provenance attestations** tying each file to the exact workflow run and tag:
 
 ```sh
 shasum -a 256 -c SHA256SUMS --ignore-missing    # sha256sum on Linux
-gh attestation verify Flint-<version>-macos-arm64.dmg -R oviron/flint
+gh attestation verify Flint-<version>-macos-arm64.dmg -R flint-proxy/flint
 ```
 
-When `SHA256SUMS.asc` is present, it is signed with GPG key `1139 C91B 6525 883E 6783 DCF0 4A94 DA48 8A4C 5033`:
-
-```sh
-gpg --verify SHA256SUMS.asc SHA256SUMS
-```
+Files up to `0.8.0` were built before the repository moved here from `oviron`: for them, give `--owner oviron` in place of `-R flint-proxy/flint`.
 
 ## Share the Tunnel
 
@@ -212,11 +209,59 @@ In TUN mode Flint can carry other devices too: a phone, a TV, a console or a car
 
 ## How It Runs
 
-- **Least privilege by default:** *Port Only* and *System Proxy* run the mihomo core as an unprivileged child process owned by your user. Quitting Flint stops the core immediately.
+- **Least privilege by default:** *Port Only* and *System Proxy* run the core as an unprivileged child process owned by your user. Quitting Flint stops the core immediately.
 - **On-demand TUN helper:** Only *TUN* mode requires administrator rights. The first time you select TUN, Flint prompts to install a minimal privileged helper (`launchd` daemon on macOS, Windows Service on Windows, systemd service on Linux). The helper never accepts raw mihomo YAML from the unprivileged UI — it validates typed server and rule structures and compiles the core config itself.
 - **Leak protection after a restart:** the rules of the TUN guard do not survive a restart of the computer. From boot until Flint is connected again in TUN, traffic goes out directly. With **Launch at Login** and **Connect when Flint starts** on, Flint connects right after you sign in; on Linux, where Flint may start before its helper answers, it keeps trying for up to two minutes. If that fails, traffic stays direct until you connect.
 - **Window on demand:** on Windows and Linux the window is a separate process that starts when you open it and exits when you close it; the engine and the tray icon stay in `Flint.exe` or `flint`.
-- **CLI included:** `flintctl` drives server import, listing, selection, policies, latency checks, and TUN control from the terminal. Run `flintctl` with no arguments for usage.
+- **CLI included:** `flintctl` does what the window does; see [Command Line & AI Agents](#command-line--ai-agents).
+
+## Command Line & AI Agents
+
+`flintctl` comes with the app: `/Applications/Flint.app/Contents/MacOS/flintctl` on macOS, `flintctl.exe` beside `Flint.exe` on Windows, `flintctl` in `PATH` on Linux. While Flint is open, its commands go through it and the window follows; `flintctl on` starts Flint without a window when the mode needs it.
+
+```sh
+flintctl import servers.txt          # links, or a Clash config
+flintctl select "Amsterdam" -policy ru-direct
+flintctl mode system && flintctl on
+flintctl -json status                # {"ok":true,"result":{"state":"on",…}}
+flintctl                             # every command
+```
+
+**AI agents.** `flintctl mcp` is an [MCP](https://modelcontextprotocol.io) server over stdio: Claude Code, Codex, Cursor and other agents can turn Flint on and off, switch servers, policies and modes, add servers and subscriptions, and check what works. The agent starts it and stops it; nothing listens on a port or runs in between.
+
+```sh
+claude mcp add --scope user flint -- /Applications/Flint.app/Contents/MacOS/flintctl mcp
+codex mcp add flint -- /Applications/Flint.app/Contents/MacOS/flintctl mcp
+```
+
+Elsewhere, add it to the agent's settings, with the full path of `flintctl` where it is not in `PATH`:
+
+```json
+{"mcpServers": {"flint": {"command": "flintctl", "args": ["mcp"]}}}
+```
+
+**Your phone.** The same server and `flintctl phone` reach [Flint for Android](https://github.com/flint-proxy/flint-android) 1.2.0 or newer over `adb`, with its screen off and the app closed:
+
+```sh
+flintctl phone status
+flintctl phone profiles/add name=Home select=1 -input home.yaml
+flintctl phone help                  # every command; -device when there are several phones
+```
+
+No answer carries keys, configs, or the addresses of servers and subscriptions, and files can be given to an agent's tools by path, so that what is in them stays out of the conversation. An agent does with Flint what you could: how much it asks you first is a setting of the agent.
+
+## Core
+
+Flint carries [mihomo](https://github.com/MetaCubeX/mihomo) with current browser TLS fingerprints (Chrome 155, Firefox 158) and fixes for Xray-core servers: [flint-proxy/mihomo](https://github.com/flint-proxy/mihomo) `v1.19.36-flint.5`. The first part of its version is the one of upstream mihomo, the second the number of our build on it.
+
+In its place Flint can run [Concord](https://github.com/flint-proxy/concord), a core written in Rust that reads the same configs. It is not part of the app: Flint downloads it when you choose it. mihomo stays the default.
+
+- **Choosing:** **Settings › System › Core**, or `flintctl core use concord` and `flintctl core use mihomo`. The choice takes effect at the next connection, in all three modes and for latency checks; servers, policies and settings stay as they are.
+- **What differs on Concord:** a server it cannot run exactly as imported is refused with the reason, never run without the setting. Browser fingerprints are the exception, and the core's log says so: outside REALITY those of Firefox and Safari are sent as Chrome's, and those of Chrome 155 and Edge as older ones of Chrome; with REALITY, `360` and `android` are. A server that has to look like Firefox over plain TLS should stay on mihomo.
+
+- **Updating:** once a day, while checking for updates is on, Flint looks for a newer build and offers it in **Settings › System › Core**; `flintctl core update` does it by hand. An update of mihomo runs in place of the built-in core until **Use Built-In** (`flintctl core remove`) or an app update that carries a newer one. It takes effect at the next connection; Flint does not drop a running connection, and with it the leak guard, to switch. In TUN the helper has to be installed again with a new or another core, which Flint asks for before the tunnel starts; until then the tunnel runs the core the helper has.
+- **Where the cores come from:** releases tagged `core-<API>.<serial>` of this repository, built by its workflow (`scripts/cores.sh`) with a signed `SHA256SUMS`. The API number says which versions of Flint and cores understand each other: Flint takes a core only of its own API and never one older than it was built with. A build made by hand downloads none: it has the built-in core, and Concord when `scripts/cores.sh beside` built it from a checkout.
+- **Checks:** before keeping a download, Flint checks both signatures of `SHA256SUMS` against the keys built into the app, the file's hash, and that the program says it is the core and the release it is named for. For TUN, the helper installer runs as administrator and checks the download again on its own before it copies it where only the system can change it; the helper falls back to the built-in core whenever that copy no longer fits, as may be after an upgrade.
 
 ## Building from Source
 
@@ -249,36 +294,17 @@ The script builds for the machine it runs on (x86_64 or aarch64); it does not cr
 
 See [AGENTS.md](AGENTS.md) for repository layout, architecture invariants, and CI checks.
 
-**Releasing:** add the version notes to [CHANGELOG.md](CHANGELOG.md), tag `vX.Y.Z`, push the tag so `release.yml` builds and attests all artifacts, then verify provenance and sign `SHA256SUMS` from the maintainer's Mac:
+**Releasing:** add the version notes to [CHANGELOG.md](CHANGELOG.md), make sure the core release `core-$(scripts/cores.sh release)` is published, tag `vX.Y.Z`, push the tag and `release.yml` builds, attests, signs and publishes everything:
 
 ```sh
-git tag -a v0.1.0 -m v0.1.0 && git push origin v0.1.0
-make sign-release TAG=v0.1.0
+git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z
 ```
 
 </details>
 
 ## Flint Ecosystem
 
-Flint is a small set of focused repositories. The apps and Android JNI bridge are standalone projects; the `mihomo` and `utls` forks are **temporary patchsets** maintained only while upstream catches up on specific features (current browser TLS fingerprints and Xray-core 26.11.9 interoperability), and their patches are dropped as upstream merges them.
-
-```mermaid
-flowchart LR
-  FD["<b>oviron/flint</b><br/>macOS · Windows · Linux"] --> MH
-  FA["<b>oviron/flint-android</b><br/>Android app"] --> LM["<b>oviron/libmihomo-android</b><br/>Android JNI .aar"]
-  LM -. "stable: upstream" .-> UP["MetaCubeX/mihomo"]
-  LM -. "compat/full builds" .-> MH["<b>oviron/mihomo</b><br/>temporary patchset"]
-  MH --> UT["<b>oviron/utls</b><br/>temporary patchset"]
-  MH -. "rebased onto" .-> UP
-```
-
-| Repository | Role | Lifecycle |
-| :--- | :--- | :--- |
-| **[oviron/flint](https://github.com/oviron/flint)** | Native desktop client (macOS AppKit, Windows WPF, Linux GTK 4) | Standalone app |
-| **[oviron/flint-android](https://github.com/oviron/flint-android)** | Android client (Flutter + Kotlin Material 3) | Standalone app |
-| **[oviron/libmihomo-android](https://github.com/oviron/libmihomo-android)** | Standalone Android JNI `.aar` library wrapping mihomo | Standalone library |
-| **[oviron/mihomo](https://github.com/oviron/mihomo)** | Layered patchset on `MetaCubeX/mihomo` (`utls` / `compat` / `full`) | Temporary upstream bridge |
-| **[oviron/utls](https://github.com/oviron/utls)** | Firefox 158, Chrome 155, P-256 key-share & zstd CVE fixes | Temporary upstream bridge |
+Part of [Flint](https://github.com/flint-proxy): apps for macOS, Windows, Linux, Android and routers on two cores, mihomo and Concord. The [organization page](https://github.com/flint-proxy#how-the-repositories-fit-together) shows every repository and what depends on what.
 
 ## Contributing & Security
 

@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/bridge"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/model"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/bridge"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/model"
 )
 
 // noHelper points the helper's address where nothing listens: as on a

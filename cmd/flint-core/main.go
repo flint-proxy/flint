@@ -9,6 +9,8 @@
 // The answers go to descriptor 3, or where -verdicts says: on Windows a
 // child is handed a pipe by its handle.
 //
+// With -version it prints what it is (cores.Info) and exits.
+//
 // With -delay or -exit it does one thing and exits: reads the request from
 // stdin, measures the delay or asks where the server lets traffic out, writes
 // the answer to stdout. That needs no privileges; the app runs it so while
@@ -26,9 +28,12 @@ import (
 
 	"github.com/metacubex/mihomo/log"
 
-	"github.com/oviron/flint/internal/core"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/core"
+	"github.com/flint-proxy/flint/internal/cores"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/telemetry/crash"
 )
 
 func main() {
@@ -42,7 +47,12 @@ func main() {
 	delayOnce := flag.Bool("delay", false, "measure the server on stdin and exit")
 	exitOnce := flag.Bool("exit", false, "ask through the server on stdin where it lets traffic out, and exit")
 	lang := flag.String("lang", "", "the language of the answers' errors, as the helper's requests say it")
+	version := flag.Bool("version", false, "print the build, the line and the mihomo version as JSON, and exit")
 	flag.Parse()
+	if *version {
+		_ = json.NewEncoder(os.Stdout).Encode(cores.Self())
+		return
+	}
 	if *delayOnce || *exitOnce {
 		// Stdout carries the answer alone.
 		log.SetLevel(log.SILENT)
@@ -59,6 +69,13 @@ func main() {
 		return
 	}
 
+	// A fatal error of the core goes to a file beside its own, which the
+	// app reads at its next start.
+	crash.Output(helper.CoreCrashLog(cmp.Or(*home, helper.StateDir())))
+	// A dev build crashes on purpose when asked, to check that the crash
+	// reaches the collector; see cmd/flintctl telemetry.
+	crashTest := build.Dev() && os.Getenv("FLINT_CRASH_TEST") == "core"
+
 	out := json.NewEncoder(os.NewFile(uintptr(*verdicts), "verdicts"))
 	for {
 		var size [4]byte
@@ -74,6 +91,9 @@ func main() {
 		case helper.FrameConfig:
 			if err := core.Apply(*home, body); err != nil {
 				reply.Error = say.In(*lang, err)
+			}
+			if crashTest {
+				panic("crash test: FLINT_CRASH_TEST=core")
 			}
 		case helper.FrameDelay:
 			reply = delay(body, *lang)

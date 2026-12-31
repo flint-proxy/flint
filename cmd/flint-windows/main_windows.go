@@ -8,12 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 	"unsafe"
 
@@ -21,13 +22,14 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
-	"github.com/oviron/flint/internal/agent"
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/model"
-	"github.com/oviron/flint/internal/say"
-	"github.com/oviron/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/agent"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/model"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/telemetry/crash"
 )
 
 type host struct {
@@ -41,6 +43,8 @@ type host struct {
 
 	mu     sync.Mutex
 	window *os.Process
+	// quitting: the window is ended on purpose, not by a failure.
+	quitting atomic.Bool
 
 	hotKeyMu sync.Mutex
 }
@@ -55,11 +59,11 @@ func main() {
 		messageBox(build.AppName(), err.Error())
 		os.Exit(1)
 	}
-	pipe := `\\.\pipe\` + build.Slug() + `-app-` + sid
+	pipe := agent.PipeName(sid)
 	// One Flint per person: a second start brings up the first.
 	timeout := time.Second
 	if conn, err := winio.DialPipe(pipe, &timeout); err == nil {
-		pid, ok := ours(conn, sid)
+		pid, ok := agent.Ours(conn, sid)
 		if !ok {
 			conn.Close()
 			messageBox(build.AppName(), say.In(language(), say.New("another program holds the address Flint listens on")))
@@ -118,7 +122,10 @@ func main() {
 		SetLogin:      h.setLogin,
 		Quit:          h.quit,
 	}
+	h.agent.StartTelemetry(h.lang)
+	// Before the cores, which ask it whether to look for newer ones.
 	h.startUpdater()
+	h.agent.StartCores(h.dir)
 	go h.agent.Serve(listener)
 	h.model.Start()
 	if !*background {
@@ -174,6 +181,10 @@ func (h *host) open(page string) {
 		args = append(args, "--page", page)
 	}
 	cmd := exec.Command(path, args...)
+	// The end of what the window writes is kept: an error it did not handle
+	// is written there, for the record of the crash.
+	tail := crash.NewTail(64 << 10)
+	cmd.Stderr = tail
 	if err := cmd.Start(); err != nil {
 		go messageBox(build.AppName(), say.In(h.lang, say.Errorf("the window did not open: %w", err)))
 		return
@@ -185,10 +196,14 @@ func (h *host) open(page string) {
 		h.mu.Lock()
 		h.window = nil
 		h.mu.Unlock()
+		if !h.quitting.Load() {
+			h.agent.Telemetry.Exited("window", cmd.ProcessState, tail.Bytes())
+		}
 	}()
 }
 
 func (h *host) quit() {
+	h.quitting.Store(true)
 	h.agent.Close()
 	h.mu.Lock()
 	if h.window != nil {
@@ -224,6 +239,9 @@ func (h *host) prefs() prefs {
 
 func (h *host) app() agent.App {
 	a := agent.App{Lang: h.lang, HotKey: h.prefs().HotKey, Login: h.login(), Version: build.Version}
+	if h.agent != nil {
+		a.Telemetry = h.agent.TelemetryState()
+	}
 	if h.agent != nil && h.agent.Updater != nil {
 		s := h.agent.Updater.State()
 		a.Update = &s
@@ -280,7 +298,12 @@ func (h *host) setLogin(on bool) error {
 
 // installHelper installs the helper, through the system's prompt.
 func (h *host) installHelper() error {
-	return h.elevated("helper install -sid "+h.sid,
+	params := "helper install -sid " + h.sid
+	// The chosen core, if it is not the built-in one.
+	for _, arg := range h.agent.CoreArgs() {
+		params += " " + syscall.EscapeArg(arg)
+	}
+	return h.elevated(params,
 		say.Errorf("the helper was not installed; to see why, run %s as administrator", `flintctl helper install`))
 }
 
@@ -341,29 +364,4 @@ func processDir(pid uint32) (string, error) {
 		return "", err
 	}
 	return filepath.Dir(windows.UTF16ToString(buf[:size])), nil
-}
-
-// ours says whether the other end of a pipe is a process of this user: the
-// name of the pipe is known, and anyone could have taken it first.
-func ours(conn net.Conn, sid string) (uint32, bool) {
-	f, ok := conn.(interface{ Fd() uintptr })
-	if !ok {
-		return 0, false
-	}
-	var pid uint32
-	if r, _, _ := procGetNamedPipeServerProcessId.Call(f.Fd(), uintptr(unsafe.Pointer(&pid))); r == 0 {
-		return 0, false
-	}
-	process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if err != nil {
-		return 0, false
-	}
-	defer windows.CloseHandle(process)
-	var token windows.Token
-	if windows.OpenProcessToken(process, windows.TOKEN_QUERY, &token) != nil {
-		return 0, false
-	}
-	defer token.Close()
-	user, err := token.GetTokenUser()
-	return pid, err == nil && user.User.Sid.String() == sid
 }

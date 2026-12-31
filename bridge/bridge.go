@@ -17,6 +17,7 @@ import "C"
 
 import (
 	"errors"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,19 +26,21 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/oviron/flint/internal/agent"
-	"github.com/oviron/flint/internal/app"
-	"github.com/oviron/flint/internal/build"
-	"github.com/oviron/flint/internal/helper"
-	"github.com/oviron/flint/internal/model"
-	"github.com/oviron/flint/internal/say"
-	"github.com/oviron/flint/internal/store"
+	"github.com/flint-proxy/flint/internal/agent"
+	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/build"
+	"github.com/flint-proxy/flint/internal/helper"
+	"github.com/flint-proxy/flint/internal/model"
+	"github.com/flint-proxy/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/store"
 )
 
 var (
 	once  sync.Once
 	local func([]byte)
 	mdl   *model.Model
+	// commands is where flintctl reaches the app.
+	commands net.Listener
 )
 
 // FlintStart starts the model with the language the window shows. emit is
@@ -53,24 +56,34 @@ func FlintStart(lang *C.char, emit C.FlintEmit) {
 		m := model.New(language)
 		mdl = m
 		a := &agent.Agent{
-			Model:         m,
-			InstallHelper: installHelper,
-			RemoveHelper:  removeHelper,
+			Model:        m,
+			RemoveHelper: removeHelper,
 		}
+		a.InstallHelper = func() error { return installHelper(a.CoreArgs()) }
 		a.App = func() agent.App {
-			info := agent.App{Lang: language, Version: build.Version}
+			info := agent.App{Lang: language, Version: build.Version, Telemetry: a.TelemetryState()}
 			if a.Updater != nil {
 				s := a.Updater.State()
 				info.Update = &s
 			}
 			return info
 		}
+		a.StartTelemetry(language)
+		// Before the cores, which ask it whether to look for newer ones.
 		startUpdater(a, language)
+		if self, err := os.Executable(); err == nil {
+			a.StartCores(filepath.Dir(self))
+		}
 		local, _ = a.Local(func(event []byte) {
 			text := C.CString(string(event))
 			defer C.free(unsafe.Pointer(text))
 			C.flint_emit(emit, text)
 		})
+		// For flintctl; without it the command line works on the files alone.
+		if l, err := agent.Listen(); err == nil {
+			commands = l
+			go a.Serve(l)
+		}
 		m.Start()
 	})
 }
@@ -89,6 +102,9 @@ func FlintSend(message *C.char) {
 //
 //export FlintStop
 func FlintStop() {
+	if commands != nil {
+		commands.Close()
+	}
 	if mdl != nil {
 		mdl.Quit()
 	}
@@ -110,10 +126,17 @@ func startLocal() {
 }
 
 // installHelper installs the helper through the system's administrator
-// prompt and waits for it.
-func installHelper() error {
-	return asAdministrator("helper install -uid " + strconv.Itoa(os.Getuid()))
+// prompt and waits for it; extra hands it the chosen core.
+func installHelper(extra []string) error {
+	args := "helper install -uid " + strconv.Itoa(os.Getuid())
+	for _, arg := range extra {
+		args += " " + shellQuote(arg)
+	}
+	return asAdministrator(args)
 }
+
+// shellQuote makes s one word of the shell.
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // removeHelper removes the helper and what it keeps, the same way.
 func removeHelper() error { return asAdministrator("helper uninstall") }
@@ -126,8 +149,7 @@ func asAdministrator(args string) error {
 		return err
 	}
 	tool := filepath.Join(filepath.Dir(self), "flintctl")
-	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
-	command := quote(tool) + " " + args
+	command := shellQuote(tool) + " " + args
 	escaped := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(command)
 	cmd := exec.Command("/usr/bin/osascript", "-e", `do shell script "`+escaped+`" with administrator privileges`)
 	var stderr strings.Builder

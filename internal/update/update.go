@@ -2,12 +2,12 @@
 // file this copy installs from, makes sure the project signed it, and hands
 // it to the system to install.
 //
-// A release carries SHA256SUMS and SHA256SUMS.sig, an Ed25519 signature of
-// the sums made with the project's key ("make sign-release", on the
-// maintainer's computer: the key is not given to CI). The app
-// trusts a file only when the signature checks against the key built into it
-// and the file's hash is the one the sums name: HTTPS and GitHub alone would
-// let anyone who can change a release's files hand out another program.
+// A release carries SHA256SUMS and two signatures of it that release.yml
+// makes with the project's keys (core-release.yml signs the cores):
+// SHA256SUMS.sig is Ed25519, SHA256SUMS.mldsa65.sig ML-DSA-65. The app trusts
+// a file only when they check against the keys built into it and the file's
+// hash is the one the sums name: HTTPS and GitHub alone would let anyone who can change a release's
+// files hand out another program.
 package update
 
 import (
@@ -30,14 +30,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/oviron/flint/internal/say"
+	"github.com/flint-proxy/flint/internal/say"
 )
 
 // Repo is where the releases are.
-const Repo = "oviron/flint"
+const Repo = "flint-proxy/flint"
 
 // PublicKey is the project's Ed25519 key, base64, that signs the sums of
-// every release. The private half stays in the maintainer's keychain.
+// every release. The private half is in the maintainer's keychain
+// and in the core-signing environment of the repository.
 const PublicKey = "HnFXzGzU8cO/aOglkDdKzBJ42mI7a3aZ7RjgdRx5P84="
 
 // MLDSA65PublicKey is the project's ML-DSA-65 public key, base64, paired with
@@ -125,16 +126,10 @@ func (u *Updater) Start() {
 		u.api = "https://api.github.com"
 	}
 	if u.key == nil {
-		if k, err := base64.StdEncoding.DecodeString(PublicKey); err == nil && len(k) == ed25519.PublicKeySize {
-			u.key = k
-		}
+		u.key = ProjectKeys().Ed25519
 	}
 	if u.mldsa == nil {
-		if k, err := base64.StdEncoding.DecodeString(MLDSA65PublicKey); err == nil {
-			if pk, err := mldsa.NewPublicKey(mldsa.MLDSA65(), k); err == nil {
-				u.mldsa = pk
-			}
-		}
+		u.mldsa = ProjectKeys().MLDSA65
 	}
 	if b, err := os.ReadFile(u.path()); err == nil {
 		_ = json.Unmarshal(b, &u.saved)
@@ -278,17 +273,14 @@ func (u *Updater) sums(ctx context.Context, r release) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !signed(u.key, sumsText, sigText) {
-		return nil, errUnsigned
-	}
+	var pqSigText []byte
 	if pqSig := r.find("SHA256SUMS.mldsa65.sig"); pqSig != nil {
-		pqSigText, err := u.get(ctx, pqSig.URL, 16<<10)
-		if err != nil {
+		if pqSigText, err = u.get(ctx, pqSig.URL, 16<<10); err != nil {
 			return nil, err
 		}
-		if !mldsaSigned(u.mldsa, sumsText, pqSigText) {
-			return nil, errUnsigned
-		}
+	}
+	if !(Keys{Ed25519: u.key, MLDSA65: u.mldsa}).Check(sumsText, sigText, pqSigText) {
+		return nil, errUnsigned
 	}
 	return sumsText, nil
 }
@@ -299,15 +291,20 @@ type asset struct {
 	Size int64  `json:"size"`
 }
 
-func (u *Updater) client() *http.Client {
+func (u *Updater) client() *http.Client { return NewClient(u.Proxy) }
+
+// NewClient is the HTTP client that fetches releases: through the app's own
+// port while it is connected (proxy gives it; nil or "" is none), GitHub may
+// be reachable only through the server; else through the proxy the system's
+// environment names, if any.
+func NewClient(proxy func() string) *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = func(r *http.Request) (*url.URL, error) {
-		if u.Proxy != nil {
-			if hostPort := u.Proxy(); hostPort != "" {
+		if proxy != nil {
+			if hostPort := proxy(); hostPort != "" {
 				return &url.URL{Scheme: "http", Host: hostPort}, nil
 			}
 		}
-		// Not connected: a proxy the system's environment names, if any.
 		return http.ProxyFromEnvironment(r)
 	}
 	return &http.Client{Transport: transport, Timeout: 10 * time.Minute}
@@ -480,6 +477,41 @@ func (u *Updater) fetch(ctx context.Context, r release, name string) (string, er
 	}
 	return path, nil
 }
+
+// Keys are the public keys a release's sums are signed with.
+type Keys struct {
+	Ed25519 ed25519.PublicKey
+	MLDSA65 *mldsa.PublicKey
+}
+
+var projectKeys = sync.OnceValue(func() Keys {
+	var k Keys
+	if raw, err := base64.StdEncoding.DecodeString(PublicKey); err == nil && len(raw) == ed25519.PublicKeySize {
+		k.Ed25519 = raw
+	}
+	if raw, err := base64.StdEncoding.DecodeString(MLDSA65PublicKey); err == nil {
+		if pk, err := mldsa.NewPublicKey(mldsa.MLDSA65(), raw); err == nil {
+			k.MLDSA65 = pk
+		}
+	}
+	return k
+})
+
+// ProjectKeys are the keys built into the app.
+func ProjectKeys() Keys { return projectKeys() }
+
+// Check reports whether sig, the Ed25519 signature in base64, signs sums
+// and, when the release has one (pqSig not empty), so does the ML-DSA-65
+// signature.
+func (k Keys) Check(sums, sig, pqSig []byte) bool {
+	if !signed(k.Ed25519, sums, sig) {
+		return false
+	}
+	return len(pqSig) == 0 || mldsaSigned(k.MLDSA65, sums, pqSig)
+}
+
+// HashOf is the SHA-256, in hex, signed sums give the named file.
+func HashOf(sums []byte, name string) (string, error) { return hashOf(sums, name) }
 
 // signed reports whether sig, base64, is key's signature of sums.
 func signed(key ed25519.PublicKey, sums, sig []byte) bool {

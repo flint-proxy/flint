@@ -47,7 +47,6 @@ var (
 	procDeleteObject                   = gdi32.NewProc("DeleteObject")
 	procGetModuleHandleW               = kernel32.NewProc("GetModuleHandleW")
 	procGetUserDefaultUILanguage       = kernel32.NewProc("GetUserDefaultUILanguage")
-	procGetNamedPipeServerProcessId    = kernel32.NewProc("GetNamedPipeServerProcessId")
 	procSetCurrentProcessExplicitAppID = shell32.NewProc("SetCurrentProcessExplicitAppUserModelID")
 )
 
