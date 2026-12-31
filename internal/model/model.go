@@ -503,6 +503,42 @@ func (m *Model) TurnOff() {
 	})
 }
 
+// Turn turns the connection on or off for a caller that waits: done hears
+// the outcome, also when there was nothing to do. Asked while something else
+// is under way, it comes after that.
+func (m *Model) Turn(on bool, done func(bridge.Reply)) {
+	m.mu.Lock()
+	m.busy = true
+	m.mu.Unlock()
+	m.changed()
+	started := time.Now()
+	// What runs is asked on the same line, so after what came before.
+	m.call(m.engine, bridge.Request{Op: "status"}, func(r bridge.Reply) {
+		st := r.Status
+		if r.Error == "" && st != nil && !st.Blocked && st.Running == on && st.Captured == on {
+			m.finish(r, true, true)
+			done(r)
+			return
+		}
+		if !on {
+			m.mu.Lock()
+			m.offAsked = true
+			m.mu.Unlock()
+			m.call(m.engine, bridge.Request{Op: "off"}, func(r bridge.Reply) {
+				m.finish(r, true, true)
+				m.turnedOff()
+				done(r)
+			})
+			return
+		}
+		m.call(m.engine, bridge.Request{Op: "on"}, func(r bridge.Reply) {
+			m.finish(r, true, true)
+			m.turnedOn(started, r)
+			done(r)
+		})
+	})
+}
+
 // Connect chooses a server and turns the connection on through it.
 func (m *Model) Connect(server string) {
 	m.setBusy(true)

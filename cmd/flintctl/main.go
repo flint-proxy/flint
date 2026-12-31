@@ -16,9 +16,9 @@ import (
 	"unicode"
 
 	"github.com/flint-proxy/flint/internal/app"
+	"github.com/flint-proxy/flint/internal/bridge"
 	"github.com/flint-proxy/flint/internal/build"
 	"github.com/flint-proxy/flint/internal/compile"
-	"github.com/flint-proxy/flint/internal/helper"
 	"github.com/flint-proxy/flint/internal/store"
 )
 
@@ -27,12 +27,14 @@ const usage = `usage:
   flintctl list                             show servers and policies
   flintctl select SERVER [-policy NAME]     choose the server (ID or name) and, optionally, the policy;
                                               a running tunnel moves to the new choice
+  flintctl remove SERVER                    delete a server
   flintctl group [-to NAME] SERVER...       move manual servers to a group (omit -to for Added by Hand)
+  flintctl policy show NAME                 print the rules of a policy
   flintctl policy import NAME FILE          add a routing policy from a rules file
   flintctl policy remove NAME               delete an imported policy
-  flintctl on | off | status                turn the tunnel (mode tun) on or off through the helper, or show it;
-                                              the local port and the system proxy run in the app
-  flintctl sub add NAME URL                 add a group that is filled from a subscription address
+  flintctl on | off | status                turn the connection on or off, or show it; outside the tunnel it lives
+                                              in the app, which on starts without its window
+  flintctl sub add NAME URL                 add a group that is filled from a subscription address (-: from stdin)
   flintctl sub list                         show subscriptions: traffic, dates and what the provider says
   flintctl sub update [NAME] | remove NAME  read a subscription again (all that are due without NAME), or delete it
   flintctl mode tun | system | proxy        capture everything, set the system proxy, or only open the local port
@@ -41,6 +43,7 @@ const usage = `usage:
   flintctl lan on | off                     let other devices on the local network use the port
   flintctl auth < FILE                      user:password other devices give (empty line: none)
   flintctl dns [ADDRESS]                    the resolver in TUN mode: an IP, https://… or tls://… (none: default)
+  flintctl autoconnect on | off             connect when the app starts
   flintctl connections | close ID           list the open connections, or close one
   flintctl exit                             ask through the running server what address sites see
   flintctl delay [SERVER...]                measure servers one by one: a connection and a small request
@@ -53,218 +56,235 @@ const usage = `usage:
   flintctl telemetry status | on [-crashes-only] | off
                                             crash reports and usage statistics: show what is set, send them
                                               (only crash reports with -crashes-only), or send nothing
+  flintctl phone [-device ID] COMMAND [NAME=VALUE...] [-input FILE]
+                                            ask Flint on an Android phone over adb; phone help lists the commands
+  flintctl mcp                              serve this computer and the phone to an AI agent (MCP over stdio)
   flintctl version                          print the version
+
+-json before or after any of the commands above config that answer prints one line of JSON:
+  {"ok":true,"result":...} or {"ok":false,"error":"..."}. While the app is open, commands go through it.
 `
 
+// command is one of the commands below: what it did or read, nil for a change
+// that says nothing more. A result writes itself for people when it has a text.
+type command func(args []string) (any, error)
+
+type texter interface{ text(w io.Writer) }
+
+var commands = map[string]command{
+	"import": cmdImport,
+	"list": func([]string) (any, error) {
+		setup, err := readSetup()
+		if err != nil {
+			return nil, err
+		}
+		return setup, nil
+	},
+	"select":      cmdSelect,
+	"group":       cmdGroup,
+	"remove":      cmdRemove,
+	"policy":      cmdPolicy,
+	"on":          func([]string) (any, error) { return shown(turn(true)) },
+	"off":         func([]string) (any, error) { return shown(turn(false)) },
+	"status":      func([]string) (any, error) { return shown(readStatus()) },
+	"delay":       cmdDelay,
+	"exit":        cmdExit,
+	"sub":         cmdSub,
+	"connections": cmdConnections,
+	"close": func(args []string) (any, error) {
+		if len(args) != 1 {
+			return nil, errors.New("usage: flintctl close ID")
+		}
+		return done(engine(bridge.Request{Op: "close", Name: args[0]}))
+	},
+	"mode": func(args []string) (any, error) {
+		if len(args) != 1 {
+			return nil, errors.New("usage: flintctl mode tun | system | proxy")
+		}
+		return nil, setMode(args[0])
+	},
+	"port": func(args []string) (any, error) {
+		if len(args) != 1 {
+			return nil, errors.New("usage: flintctl port N")
+		}
+		if _, err := strconv.Atoi(args[0]); err != nil {
+			return nil, errors.New("usage: flintctl port N")
+		}
+		return done(engine(bridge.Request{Op: "port", Text: args[0]}))
+	},
+	"protect":     onOff("protect"),
+	"lan":         onOff("lan"),
+	"autoconnect": onOff("autoConnect"),
+	// The password is read from stdin so that it stays out of the
+	// process list and the shell history.
+	"auth": func(args []string) (any, error) {
+		if len(args) != 0 {
+			return nil, errors.New("usage: flintctl auth < FILE (one line user:password; empty asks for none)")
+		}
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			return nil, err
+		}
+		return done(engine(bridge.Request{Op: "auth", Text: strings.TrimRight(line, "\r\n")}))
+	},
+	"dns": func(args []string) (any, error) {
+		if len(args) > 1 {
+			return nil, errors.New("usage: flintctl dns [ADDRESS]")
+		}
+		return done(engine(bridge.Request{Op: "dns", Text: strings.Join(args, "")}))
+	},
+	"phone": cmdPhone,
+}
+
 func main() {
-	if len(os.Args) < 2 {
+	args, asJSON := takeJSON(os.Args[1:])
+	if len(args) == 0 {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
-	commands := map[string]func(*store.Store, []string) error{
-		"import": cmdImport,
-		"list":   cmdList,
-		"select": cmdSelect,
-		"group":  cmdGroup,
-		"policy": cmdPolicy,
-		"config": cmdConfig,
-		"on":     cmdOn,
-		"off":    cmdOff,
-		"status": cmdStatus,
-		"delay":  cmdDelay,
-		"exit": func(*store.Store, []string) error {
-			exit, err := helper.ReadExit()
-			if err != nil {
-				return err
-			}
-			fmt.Println(exit.IP, exit.Country)
-			return nil
-		},
-		"sub": cmdSub,
-		"mode": func(st *store.Store, args []string) error {
-			if len(args) != 1 {
-				return errors.New("usage: flintctl mode tun | system | proxy")
-			}
-			return app.SetMode(st, args[0])
-		},
-		"port": func(st *store.Store, args []string) error {
-			if len(args) != 1 {
-				return errors.New("usage: flintctl port N")
-			}
-			port, err := strconv.Atoi(args[0])
-			if err != nil {
-				return errors.New("usage: flintctl port N")
-			}
-			return app.SetPort(st, port)
-		},
-		"protect": func(st *store.Store, args []string) error {
-			if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
-				return errors.New("usage: flintctl protect on | off")
-			}
-			return app.Protect(st, args[0] == "on")
-		},
-		"lan": func(st *store.Store, args []string) error {
-			if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
-				return errors.New("usage: flintctl lan on | off")
-			}
-			return app.SetLAN(st, args[0] == "on")
-		},
-		// The password is read from stdin so that it stays out of the
-		// process list and the shell history.
-		"auth": func(st *store.Store, args []string) error {
-			if len(args) != 0 {
-				return errors.New("usage: flintctl auth < FILE (one line user:password; empty asks for none)")
-			}
-			line, err := bufio.NewReader(os.Stdin).ReadString('\n')
-			if err != nil && !errors.Is(err, io.EOF) {
-				return err
-			}
-			return app.SetAuth(st, line)
-		},
-		"connections": func(*store.Store, []string) error {
-			stats, err := helper.ReadStats()
-			if err != nil {
-				return err
-			}
-			for _, c := range stats.Connections {
-				fmt.Printf("%s\t%s\t%s:%d\t%s\n", c.ID, c.Network, c.Host, c.Port, c.Via)
-			}
-			return nil
-		},
-		"close": func(_ *store.Store, args []string) error {
-			if len(args) != 1 {
-				return errors.New("usage: flintctl close ID")
-			}
-			return helper.CloseConnection(args[0])
-		},
-		"dns": func(st *store.Store, args []string) error {
-			if len(args) > 1 {
-				return errors.New("usage: flintctl dns [ADDRESS]")
-			}
-			return app.SetDNS(st, strings.Join(args, ""))
-		},
-	}
-	if os.Args[1] == "version" {
-		fmt.Println(build.Version)
-		return
-	}
-	if os.Args[1] == "telemetry" {
-		if err := cmdTelemetry(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "flintctl:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if os.Args[1] == "core" {
-		if err := cmdCore(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "flintctl:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if os.Args[1] == "helper" {
+	name, args := args[0], args[1:]
+	var result any
+	var err error
+	switch name {
+	case "version":
+		result = version(build.Version)
+	// These print as they go.
+	case "telemetry":
+		err = cmdTelemetry(args)
+	case "core":
+		err = cmdCore(args)
+	case "helper":
 		// Runs as root: it must not create the user's store with root as owner.
-		if err := cmdHelper(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "flintctl:", err)
-			os.Exit(1)
+		err = cmdHelper(args)
+	case "config":
+		err = cmdConfig(args)
+	case "mcp":
+		useChosenCore()
+		err = serveMCP(os.Stdin, os.Stdout)
+	default:
+		run, ok := commands[name]
+		if !ok {
+			fmt.Fprint(os.Stderr, usage)
+			os.Exit(2)
 		}
-		return
+		useChosenCore()
+		result, err = run(args)
 	}
-	// Measurements run the chosen core, as the app's do.
-	if m, err := coreManager(false); err == nil {
-		app.ChosenCore = m.Path
-	}
-	command, ok := commands[os.Args[1]]
-	if !ok {
-		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
-	}
-	st, err := store.Open()
-	if err == nil {
-		err = command(st, os.Args[2:])
+	if asJSON {
+		writeJSON(os.Stdout, result, err)
+	} else {
+		if t, ok := result.(texter); ok && result != nil {
+			t.text(os.Stdout)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "flintctl:", err)
+		}
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "flintctl:", err)
 		os.Exit(1)
 	}
 }
 
-func cmdImport(st *store.Store, args []string) error {
+// useChosenCore: measurements run the chosen core, as the app's do.
+func useChosenCore() {
+	if m, err := coreManager(false); err == nil {
+		app.ChosenCore = m.Path
+	}
+}
+
+// done is the end of a change: there is nothing to tell but how it went.
+func done(_ bridge.Reply, err error) (any, error) { return nil, err }
+
+// shown leaves out a status that was not read.
+func shown(s Status, err error) (any, error) {
+	if err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+func onOff(op string) command {
+	return func(args []string) (any, error) {
+		if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
+			return nil, fmt.Errorf("usage: flintctl %s on | off", strings.ToLower(op))
+		}
+		return done(engine(bridge.Request{Op: op, Text: args[0]}))
+	}
+}
+
+func cmdImport(args []string) (any, error) {
 	flags := flag.NewFlagSet("import", flag.ContinueOnError)
 	group := flags.String("group", "default", "group to put the servers in")
 	if err := flags.Parse(args); err != nil {
-		return err
+		return nil, err
 	}
 	var parts []string
-	read := func(r io.Reader) error {
-		raw, err := io.ReadAll(io.LimitReader(r, 4<<20))
+	files := flags.Args()
+	if len(files) == 0 {
+		files = []string{"-"}
+	}
+	for _, path := range files {
+		text, err := readInput(path)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if text := strings.TrimSpace(string(raw)); text != "" {
+		if text = strings.TrimSpace(text); text != "" {
 			parts = append(parts, text)
 		}
-		return nil
 	}
-	if flags.NArg() == 0 {
-		if err := read(os.Stdin); err != nil {
-			return err
-		}
-	}
-	for _, path := range flags.Args() {
+	return imported(engine(bridge.Request{Op: "import", Group: *group, Text: strings.Join(parts, "\n")}))
+}
+
+// maxInput bounds what is read from a file or stdin.
+const maxInput = 4 << 20
+
+// readInput reads a file, or stdin for "-".
+func readInput(path string) (string, error) {
+	in := os.Stdin
+	if path != "-" {
 		f, err := os.Open(path)
 		if err != nil {
-			return err
+			return "", err
 		}
-		err = read(f)
-		f.Close()
-		if err != nil {
-			return err
-		}
+		defer f.Close()
+		in = f
 	}
-	result, err := app.Import(st, *group, strings.Join(parts, "\n"))
-	for _, server := range result.Imported {
-		fmt.Printf("%s  %s\n", server.ID, server.Name)
+	raw, err := io.ReadAll(io.LimitReader(in, maxInput+1))
+	if err == nil && len(raw) > maxInput {
+		err = fmt.Errorf("%s is larger than %d MB", path, maxInput>>20)
 	}
-	for _, failure := range result.Failed {
-		// The line itself is not echoed: it holds credentials.
-		fmt.Fprintf(os.Stderr, "entry %d: not imported: %s\n", failure.Entry, failure.Reason)
-	}
-	for _, w := range result.Warnings {
-		fmt.Fprintf(os.Stderr, "warning: %s: %s\n", w.Name, w.Reason)
-	}
-	if err != nil {
-		return err
-	}
-	if len(result.Failed) > 0 {
-		return fmt.Errorf("%d of %d entries were not imported", len(result.Failed), len(result.Failed)+len(result.Imported))
-	}
-	return nil
+	return string(raw), err
 }
 
-func cmdList(st *store.Store, _ []string) error {
-	view, err := app.Snapshot(st)
-	if err != nil {
-		return err
+// imported is what an import gave; one that left entries out is an error
+// too, with what did come.
+func imported(reply bridge.Reply, err error) (any, error) {
+	if reply.Imported == nil {
+		return nil, err
 	}
-	mark := func(on bool) string {
-		if on {
-			return "*"
-		}
-		return " "
+	result := importResult(*reply.Imported)
+	if err == nil && len(result.Failed) > 0 {
+		err = fmt.Errorf("%d of %d entries were not imported", len(result.Failed), len(result.Failed)+len(result.Imported))
 	}
-	fmt.Println("servers:")
-	for _, e := range view.Servers {
-		fmt.Printf(" %s %s  %-10s %-22s %s\n", mark(e.ID == view.Selected), e.ID, e.Group, e.Protocol, e.Name)
-	}
-	fmt.Println("policies:")
-	for _, p := range view.Policies {
-		fmt.Printf(" %s %s\n", mark(p.Name == view.Policy), p.Name)
-	}
-	return nil
+	return result, err
 }
 
-func cmdSelect(st *store.Store, args []string) error {
+func cmdRemove(args []string) (any, error) {
+	if len(args) != 1 {
+		return nil, errors.New("usage: flintctl remove SERVER")
+	}
+	setup, err := readSetup()
+	if err != nil {
+		return nil, err
+	}
+	server, err := setup.server(args[0])
+	if err != nil {
+		return nil, err
+	}
+	return done(engine(bridge.Request{Op: "remove", Server: server.ID}))
+}
+
+func cmdSelect(args []string) (any, error) {
 	flags := flag.NewFlagSet("select", flag.ContinueOnError)
 	policyName := flags.String("policy", "", "routing policy to switch to")
 	// Accept the flag on either side of the server name.
@@ -273,18 +293,18 @@ func cmdSelect(st *store.Store, args []string) error {
 		ref, args = args[0], args[1:]
 	}
 	if err := flags.Parse(args); err != nil {
-		return err
+		return nil, err
 	}
 	if ref == "" && flags.NArg() == 1 {
 		ref = flags.Arg(0)
 	}
 	if ref == "" && *policyName == "" {
-		return errors.New("name a server, a policy, or both")
+		return nil, errors.New("name a server, a policy, or both")
 	}
-	return app.Select(st, ref, *policyName)
+	return done(engine(bridge.Request{Op: "select", Server: ref, Policy: *policyName}))
 }
 
-func cmdGroup(st *store.Store, args []string) error {
+func cmdGroup(args []string) (any, error) {
 	flags := flag.NewFlagSet("group", flag.ContinueOnError)
 	to := flags.String("to", "", "target group (empty for Added by Hand)")
 	var refs []string
@@ -305,58 +325,63 @@ func cmdGroup(st *store.Store, args []string) error {
 		refs = append(refs, args[i])
 	}
 	if err := flags.Parse(flagArgs); err != nil {
-		return err
+		return nil, err
 	}
 	refs = append(refs, flags.Args()...)
 	if len(refs) == 0 {
-		return errors.New("usage: flintctl group [-to NAME] SERVER...")
+		return nil, errors.New("usage: flintctl group [-to NAME] SERVER...")
 	}
-	state, err := st.Load()
+	setup, err := readSetup()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	ids := make([]string, 0, len(refs))
 	for _, ref := range refs {
-		entry, err := state.Find(ref)
+		server, err := setup.server(ref)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		ids = append(ids, entry.ID)
+		ids = append(ids, server.ID)
 	}
-	return app.SetGroup(st, ids, *to)
+	return done(engine(bridge.Request{Op: "setGroup", Servers: ids, Group: *to}))
 }
 
-func cmdSub(st *store.Store, args []string) error {
-	report := func(result app.ImportResult, err error) error {
-		fmt.Printf("servers read: %d, entries not read: %d\n", len(result.Imported), len(result.Failed))
-		for _, f := range result.Failed {
-			fmt.Printf("  entry %d: %s\n", f.Entry, f.Reason)
-		}
-		for _, w := range result.Warnings {
-			fmt.Fprintf(os.Stderr, "  warning: %s: %s\n", w.Name, w.Reason)
-		}
-		return err
-	}
+func cmdSub(args []string) (any, error) {
 	switch {
 	case len(args) == 1 && args[0] == "list":
-		view, err := app.Snapshot(st)
+		setup, err := readSetup()
 		if err != nil {
-			return err
+			return nil, err
 		}
-		listSubscriptions(os.Stdout, view.Subscriptions)
-		return nil
+		return subscriptionList(setup.Subscriptions), nil
 	case len(args) == 3 && args[0] == "add":
-		return report(app.AddSubscription(st, args[1], args[2]))
+		address := args[2]
+		if address == "-" {
+			// From stdin it stays out of the process list: it is a secret.
+			text, err := readInput("-")
+			if err != nil {
+				return nil, err
+			}
+			address = strings.TrimSpace(text)
+		}
+		return subscriptionRead(engine(bridge.Request{Op: "subAdd", Name: args[1], Text: address}))
 	case len(args) == 2 && args[0] == "update":
-		return report(app.UpdateSubscription(st, args[1]))
+		return subscriptionRead(engine(bridge.Request{Op: "subUpdate", Name: args[1]}))
 	case len(args) == 1 && args[0] == "update":
-		n, err := app.UpdateDue(st)
-		fmt.Printf("subscriptions read: %d\n", n)
-		return err
+		return done(engine(bridge.Request{Op: "subUpdate"}))
 	case len(args) == 2 && args[0] == "remove":
-		return app.RemoveSubscription(st, args[1])
+		return done(engine(bridge.Request{Op: "subRemove", Name: args[1]}))
 	}
-	return errors.New("usage: flintctl sub list | add NAME URL | update [NAME] | remove NAME")
+	return nil, errors.New("usage: flintctl sub list | add NAME URL (- reads it from stdin) | update [NAME] | remove NAME")
+}
+
+// subscriptionRead is what reading a subscription gave. Entries it could not
+// use are the provider's and no failure of the command.
+func subscriptionRead(reply bridge.Reply, err error) (any, error) {
+	if reply.Imported == nil {
+		return nil, err
+	}
+	return subscriptionResult(*reply.Imported), err
 }
 
 // listSubscriptions writes what is known of each subscription. The address and
@@ -373,13 +398,6 @@ func listSubscriptions(w io.Writer, subs []app.Subscription) {
 			}
 			return r
 		}, s)
-	}
-	host := func(link string) string {
-		u, err := url.Parse(link)
-		if err != nil {
-			return ""
-		}
-		return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	}
 	for _, sub := range subs {
 		fmt.Fprintf(w, "%s\t%s\n", plain(sub.Name), plain(sub.Host))
@@ -398,8 +416,8 @@ func listSubscriptions(w io.Writer, subs []app.Subscription) {
 		if sub.Expire > 0 {
 			fmt.Fprintf(w, "  until: %s\n", day(sub.Expire))
 		}
-		if at := host(sub.Support); at != "" && at != host(sub.Page) && at != host("https://"+sub.Host) {
-			fmt.Fprintf(w, "  support: %s\n", sub.Support)
+		if support := withoutTokens(sub).Support; support != "" {
+			fmt.Fprintf(w, "  support: %s\n", support)
 		}
 		if sub.Announce != "" {
 			fmt.Fprintf(w, "  from the provider:\n    %s\n", strings.ReplaceAll(sub.Announce, "\n", "\n    "))
@@ -407,45 +425,56 @@ func listSubscriptions(w io.Writer, subs []app.Subscription) {
 	}
 }
 
-// cmdDelay measures the named servers, or all of them, one after another.
-func cmdDelay(st *store.Store, args []string) error {
-	if len(args) == 0 {
-		view, err := app.Snapshot(st)
-		if err != nil {
-			return err
-		}
-		for _, e := range view.Servers {
-			args = append(args, e.ID)
-		}
+// linkHost is the host of a link, as it is compared.
+func linkHost(link string) string {
+	u, err := url.Parse(link)
+	if err != nil {
+		return ""
 	}
-	for _, ref := range args {
-		name := ref
-		if state, err := st.Load(); err == nil {
-			if entry, err := state.Find(ref); err == nil {
-				name = entry.Name
-			}
-		}
-		if ms, err := app.Delay(st, ref); err != nil {
-			fmt.Printf("%-22s failed: %v\n", name, err)
-		} else {
-			fmt.Printf("%-22s %d ms\n", name, ms)
-		}
-	}
-	return nil
+	return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 }
 
-func cmdPolicy(st *store.Store, args []string) error {
-	if len(args) == 2 && args[0] == "remove" {
-		return app.RemovePolicy(st, args[1])
+// cmdDelay measures the named servers, or all of them, one after another.
+func cmdDelay(args []string) (any, error) {
+	delays := delayList{}
+	err := measure(args, func(d Delay) { delays = append(delays, d) })
+	return delays, err
+}
+
+func cmdExit([]string) (any, error) {
+	reply, err := engine(bridge.Request{Op: "exit"})
+	if err != nil || reply.Exit == nil {
+		return nil, err
 	}
-	if len(args) != 3 || args[0] != "import" {
-		return errors.New("usage: flintctl policy import NAME FILE | policy remove NAME")
+	return exit(*reply.Exit), nil
+}
+
+func cmdConnections([]string) (any, error) {
+	reply, err := engine(bridge.Request{Op: "stats"})
+	if err != nil || reply.Stats == nil {
+		return nil, err
 	}
-	text, err := os.ReadFile(args[2])
-	if err != nil {
-		return err
+	return traffic(*reply.Stats), nil
+}
+
+func cmdPolicy(args []string) (any, error) {
+	switch {
+	case len(args) == 2 && args[0] == "remove":
+		return done(engine(bridge.Request{Op: "policyRemove", Name: args[1]}))
+	case len(args) == 2 && args[0] == "show":
+		reply, err := engine(bridge.Request{Op: "policyRead", Name: args[1]})
+		if err != nil || reply.Document == nil {
+			return nil, err
+		}
+		return policyText(*reply.Document), nil
+	case len(args) == 3 && args[0] == "import":
+		text, err := readInput(args[2])
+		if err != nil {
+			return nil, err
+		}
+		return done(engine(bridge.Request{Op: "policyWrite", Name: args[1], Text: text}))
 	}
-	return app.WritePolicy(st, args[1], string(text))
+	return nil, errors.New("usage: flintctl policy show NAME | import NAME FILE | remove NAME")
 }
 
 // current compiles the config for the selected server and policy.
@@ -485,7 +514,11 @@ func current(st *store.Store, args []string, command string) ([]byte, string, er
 	return config, summary, err
 }
 
-func cmdConfig(st *store.Store, args []string) error {
+func cmdConfig(args []string) error {
+	st, err := store.Open()
+	if err != nil {
+		return err
+	}
 	config, _, err := current(st, args, "config")
 	if err != nil {
 		return err

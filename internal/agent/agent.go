@@ -70,6 +70,10 @@ type Message struct {
 	//                         runs from the next start; replied to
 	//   removeCore {text}     deletes a downloaded core that is not chosen, or
 	//                         goes back to the built-in one; replied to
+	//   control {request, store}
+	//                         an engine request of the command line, done on
+	//                         the line it belongs to, if this app keeps its
+	//                         data in store; replied to once it is done
 	//   quit
 	Action  string          `json:"action"`
 	Server  string          `json:"server,omitempty"`
@@ -90,6 +94,8 @@ type Message struct {
 	// Text, with report, is the person's message; with useCore,
 	// updateCore and removeCore, the line of the core.
 	Text string `json:"text,omitempty"`
+	// Store, with control, is the folder of the data the client means.
+	Store string `json:"store,omitempty"`
 }
 
 // Event is what a client is sent.
@@ -305,8 +311,7 @@ func (a *Agent) serve(conn net.Conn) {
 	defer conn.Close()
 	done := make(chan struct{})
 	go c.push(done)
-	lines := bufio.NewScanner(conn)
-	lines.Buffer(make([]byte, min(64*1024, maxLine)), maxLine)
+	lines := newLines(conn)
 	var stop func()
 	// A line longer than maxLine ends the connection.
 	for lines.Scan() {
@@ -705,6 +710,8 @@ func (a *Agent) handle(c *client, m Message) {
 				errReply(a.Cores.Remove(m.Text))
 			}
 		}()
+	case "control":
+		a.control(m, reply)
 	case "quit":
 		if !refused(a.Quit != nil) {
 			a.Quit()
@@ -714,30 +721,23 @@ func (a *Agent) handle(c *client, m Message) {
 	}
 }
 
-// Ask sends one action with an ID and waits for its reply: the agent took it
-// when the reply has no error. A connection that ends first or times out is
-// an error too.
+// Ask sends one action and waits for its reply: the agent took it when the
+// reply has no error. A connection that ends first or times out is an error
+// too.
 func Ask(conn net.Conn, m Message, wait time.Duration) error {
-	defer conn.Close()
-	m.ID = 1
-	if err := json.NewEncoder(conn).Encode(m); err != nil {
-		return err
+	reply, err := ask(conn, m, wait)
+	if err == nil && reply.Error != "" {
+		return errors.New(reply.Error)
 	}
-	_ = conn.SetReadDeadline(time.Now().Add(wait))
-	lines := bufio.NewScanner(conn)
+	return err
+}
+
+// errEnded: the connection ended before the reply.
+var errEnded = io.ErrUnexpectedEOF
+
+// newLines reads messages, one JSON object per line.
+func newLines(r io.Reader) *bufio.Scanner {
+	lines := bufio.NewScanner(r)
 	lines.Buffer(make([]byte, min(64*1024, maxLine)), maxLine)
-	for lines.Scan() {
-		var e Event
-		if json.Unmarshal(lines.Bytes(), &e) != nil || e.Event != "reply" || e.ID != m.ID {
-			continue
-		}
-		if e.Reply != nil && e.Reply.Error != "" {
-			return errors.New(e.Reply.Error)
-		}
-		return nil
-	}
-	if err := lines.Err(); err != nil {
-		return err
-	}
-	return io.ErrUnexpectedEOF
+	return lines
 }
