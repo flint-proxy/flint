@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,11 +59,11 @@ func main() {
 		messageBox(build.AppName(), err.Error())
 		os.Exit(1)
 	}
-	pipe := `\\.\pipe\` + build.Slug() + `-app-` + sid
+	pipe := agent.PipeName(sid)
 	// One Flint per person: a second start brings up the first.
 	timeout := time.Second
 	if conn, err := winio.DialPipe(pipe, &timeout); err == nil {
-		pid, ok := ours(conn, sid)
+		pid, ok := agent.Ours(conn, sid)
 		if !ok {
 			conn.Close()
 			messageBox(build.AppName(), say.In(language(), say.New("another program holds the address Flint listens on")))
@@ -365,29 +364,4 @@ func processDir(pid uint32) (string, error) {
 		return "", err
 	}
 	return filepath.Dir(windows.UTF16ToString(buf[:size])), nil
-}
-
-// ours says whether the other end of a pipe is a process of this user: the
-// name of the pipe is known, and anyone could have taken it first.
-func ours(conn net.Conn, sid string) (uint32, bool) {
-	f, ok := conn.(interface{ Fd() uintptr })
-	if !ok {
-		return 0, false
-	}
-	var pid uint32
-	if r, _, _ := procGetNamedPipeServerProcessId.Call(f.Fd(), uintptr(unsafe.Pointer(&pid))); r == 0 {
-		return 0, false
-	}
-	process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if err != nil {
-		return 0, false
-	}
-	defer windows.CloseHandle(process)
-	var token windows.Token
-	if windows.OpenProcessToken(process, windows.TOKEN_QUERY, &token) != nil {
-		return 0, false
-	}
-	defer token.Close()
-	user, err := token.GetTokenUser()
-	return pid, err == nil && user.User.Sid.String() == sid
 }

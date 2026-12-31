@@ -158,6 +158,19 @@ func cmdCore(args []string) error {
 	return errors.New("usage: flintctl core [list] | use mihomo|concord | update [CORE] | remove [CORE]")
 }
 
+// coreState is what the list says, for programs.
+func coreState() (any, error) {
+	m, err := coreManager(true)
+	if err != nil {
+		return nil, err
+	}
+	if m.Release {
+		// Without the network the state is what is known.
+		_ = m.Check(context.Background())
+	}
+	return m.State(), nil
+}
+
 // listCores prints a line for each core, the chosen one marked.
 func listCores(m *cores.Manager) {
 	if m.Release {

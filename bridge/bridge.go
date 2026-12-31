@@ -17,6 +17,7 @@ import "C"
 
 import (
 	"errors"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,6 +39,8 @@ var (
 	once  sync.Once
 	local func([]byte)
 	mdl   *model.Model
+	// commands is where flintctl reaches the app.
+	commands net.Listener
 )
 
 // FlintStart starts the model with the language the window shows. emit is
@@ -76,6 +79,11 @@ func FlintStart(lang *C.char, emit C.FlintEmit) {
 			defer C.free(unsafe.Pointer(text))
 			C.flint_emit(emit, text)
 		})
+		// For flintctl; without it the command line works on the files alone.
+		if l, err := agent.Listen(); err == nil {
+			commands = l
+			go a.Serve(l)
+		}
 		m.Start()
 	})
 }
@@ -94,6 +102,9 @@ func FlintSend(message *C.char) {
 //
 //export FlintStop
 func FlintStop() {
+	if commands != nil {
+		commands.Close()
+	}
 	if mdl != nil {
 		mdl.Quit()
 	}

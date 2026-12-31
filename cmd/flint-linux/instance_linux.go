@@ -14,7 +14,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/flint-proxy/flint/internal/agent"
-	"github.com/flint-proxy/flint/internal/build"
 	"github.com/flint-proxy/flint/internal/say"
 )
 
@@ -68,41 +67,15 @@ func takenLock(path string) *os.File {
 	return f
 }
 
-// socketDir is the folder of the socket: in the session's runtime folder,
-// which only this person can enter, and closed to others itself.
-func socketDir() (string, error) {
-	dir := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), build.Slug())
-	if os.Getenv("XDG_RUNTIME_DIR") == "" {
-		dir = filepath.Join(os.TempDir(), build.Slug()+"-"+strconv.Itoa(os.Getuid()))
-	}
-	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-		return "", err
-	}
-	// A folder someone else made, or a link, is not trusted with the socket.
-	var st unix.Stat_t
-	if err := unix.Lstat(dir, &st); err != nil {
-		return "", err
-	}
-	if st.Mode&unix.S_IFMT != unix.S_IFDIR || int(st.Uid) != os.Getuid() {
-		return "", say.New("another program holds the address Flint listens on")
-	}
-	if st.Mode&0o077 != 0 {
-		if err := os.Chmod(dir, 0o700); err != nil {
-			return "", err
-		}
-	}
-	return dir, nil
-}
-
 // claim makes this process the one Flint of the person: it takes the lock
 // and listens on the socket. With another holding the lock, it returns a
 // runningError and the socket to reach that one at.
 func claim() (net.Listener, string, error) {
-	dir, err := socketDir()
+	dir, err := agent.SocketDir()
 	if err != nil {
 		return nil, "", err
 	}
-	socket := filepath.Join(dir, "app.sock")
+	socket := filepath.Join(dir, agent.SocketName)
 	path := filepath.Join(dir, "app.lock")
 	f := takenLock(path)
 	if f == nil {
