@@ -51,6 +51,7 @@ Under the hood, Flint runs [flint-proxy/mihomo](https://github.com/flint-proxy/m
 - **Subscriptions & server groups:** scheduled subscription updates with traffic quota, reset date, announcement and support link of the provider (`Subscription-Userinfo`, `Subscription-Refill-Date`, `Announce`, `Support-Url`), support for Happ-gated subscriptions and `happ://add/` wrapper links (excluding encrypted `happ://crypt*`), collapsible group headers on All Servers, manual server folders (*Move to Group…* and `flintctl group`), plus full JSON backups. A backup holds your server keys and is not encrypted: Flint saves it readable only by your user, so keep it where file permissions are enforced (not, for example, on a FAT or exFAT USB stick or a drive that ignores ownership).
 - **Two cores that update on their own:** mihomo is built in, and Concord is downloaded when you choose it. Core releases, apart from the app's, bring newer builds of both for every system. Flint takes only the ones that fit its version and whose Ed25519 and ML-DSA-65 signatures check; see [Core](#core).
 - **Optional reports:** crash reports and usage statistics are off until you agree, and are cleaned of your servers, keys and addresses; see [PRIVACY.md](PRIVACY.md).
+- **Scripts & AI agents:** everything is in the command line too, with JSON answers, and an MCP server lets an AI agent run Flint here and on your Android phone; see [Command Line & AI Agents](#command-line--ai-agents).
 - **Built for daily desktop use:** quick controls in the menu bar or tray, global connect shortcut (macOS and Windows), launch at login, optional LAN sharing with Basic/SOCKS5 authentication, English & Russian UI, and an optional **Captain Flint** pirate icon in Settings.
 
 ## Screenshots
@@ -199,7 +200,42 @@ Files up to `0.8.0` were built before the repository moved here from `oviron`: f
 - **On-demand TUN helper:** Only *TUN* mode requires administrator rights. The first time you select TUN, Flint prompts to install a minimal privileged helper (`launchd` daemon on macOS, Windows Service on Windows, systemd service on Linux). The helper never accepts raw mihomo YAML from the unprivileged UI — it validates typed server and rule structures and compiles the core config itself.
 - **Leak protection after a restart:** the rules of the TUN guard do not survive a restart of the computer. From boot until Flint is connected again in TUN, traffic goes out directly. With **Launch at Login** and **Connect when Flint starts** on, Flint connects right after you sign in; on Linux, where Flint may start before its helper answers, it keeps trying for up to two minutes. If that fails, traffic stays direct until you connect.
 - **Window on demand:** on Windows and Linux the window is a separate process that starts when you open it and exits when you close it; the engine and the tray icon stay in `Flint.exe` or `flint`.
-- **CLI included:** `flintctl` drives server import, listing, selection, policies, latency checks, and TUN control from the terminal. Run `flintctl` with no arguments for usage.
+- **CLI included:** `flintctl` does what the window does; see [Command Line & AI Agents](#command-line--ai-agents).
+
+## Command Line & AI Agents
+
+`flintctl` comes with the app: `/Applications/Flint.app/Contents/MacOS/flintctl` on macOS, `flintctl.exe` beside `Flint.exe` on Windows, `flintctl` in `PATH` on Linux. While Flint is open, its commands go through it and the window follows; `flintctl on` starts Flint without a window when the mode needs it.
+
+```sh
+flintctl import servers.txt          # links, or a Clash config
+flintctl select "Amsterdam" -policy ru-direct
+flintctl mode system && flintctl on
+flintctl -json status                # {"ok":true,"result":{"state":"on",…}}
+flintctl                             # every command
+```
+
+**AI agents.** `flintctl mcp` is an [MCP](https://modelcontextprotocol.io) server over stdio: Claude Code, Codex, Cursor and other agents can turn Flint on and off, switch servers, policies and modes, add servers and subscriptions, and check what works. The agent starts it and stops it; nothing listens on a port or runs in between.
+
+```sh
+claude mcp add --scope user flint -- /Applications/Flint.app/Contents/MacOS/flintctl mcp
+codex mcp add flint -- /Applications/Flint.app/Contents/MacOS/flintctl mcp
+```
+
+Elsewhere, add it to the agent's settings, with the full path of `flintctl` where it is not in `PATH`:
+
+```json
+{"mcpServers": {"flint": {"command": "flintctl", "args": ["mcp"]}}}
+```
+
+**Your phone.** The same server and `flintctl phone` reach [Flint for Android](https://github.com/flint-proxy/flint-android) 1.2.0 or newer over `adb`, with its screen off and the app closed:
+
+```sh
+flintctl phone status
+flintctl phone profiles/add name=Home select=1 -input home.yaml
+flintctl phone help                  # every command; -device when there are several phones
+```
+
+No answer carries keys, configs, or the addresses of servers and subscriptions, and files can be given to an agent's tools by path, so that what is in them stays out of the conversation. An agent does with Flint what you could: how much it asks you first is a setting of the agent.
 
 ## Core
 

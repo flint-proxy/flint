@@ -83,7 +83,7 @@ type phoneResult json.RawMessage
 
 func (r phoneResult) MarshalJSON() ([]byte, error) { return r, nil }
 
-func (r phoneResult) text(w io.Writer) {
+func (r phoneResult) text(w, _ io.Writer) {
 	var out bytes.Buffer
 	if len(r) == 0 || string(r) == "null" || json.Indent(&out, r, "", "  ") != nil {
 		return

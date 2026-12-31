@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+For scripts and AI agents.
+
+- All systems: `flintctl mcp` lets an AI agent, such as Claude Code or Codex, run Flint: turn it on and off, switch servers, policies and modes, add servers and subscriptions, and check what works. The agent starts it when it needs it; nothing runs or listens in between. The [README](README.md#command-line--ai-agents) says how to add it.
+- All systems: `flintctl phone` and the same server control Flint for Android 1.2.0 over `adb`, with the phone's screen off and the app closed.
+- All systems: `flintctl on`, `off` and `status` now cover every mode, not the tunnel alone. When the local port or the system proxy needs the app, `on` starts it without its window.
+- All systems: while Flint is open, `flintctl` works through it: the window shows a change at once, and several commands take turns. On macOS the app now listens for them on a socket only you can reach.
+- All systems: `-json` makes a command answer with one line of JSON. New commands: `flintctl remove`, `policy show` and `autoconnect`. `flintctl sub add NAME -` reads the address from stdin, so that it stays out of the shell history.
+
 ## [0.8.1] - 2026-12-31
 
 - All systems: Flint moved on GitHub to its own organization, [flint-proxy](https://github.com/flint-proxy), and looks for updates and cores there. Earlier versions still find them at the old address.

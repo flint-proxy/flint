@@ -31,7 +31,7 @@ func TestJSONOutcome(t *testing.T) {
 	if got := line(nil, nil); got != "{\"ok\":true}\n" {
 		t.Errorf("%q", got)
 	}
-	if got := line(delayList{{ID: "a", Name: "<b>", MS: 5}}, errors.New("no\nway")); got != `{"ok":false,"result":[{"id":"a","name":"<b>","ms":5}],"error":"no\nway"}`+"\n" {
+	if got := line([]Delay{{ID: "a", Name: "<b>", MS: 5}}, errors.New("no\nway")); got != `{"ok":false,"result":[{"id":"a","name":"<b>","ms":5}],"error":"no\nway"}`+"\n" {
 		t.Errorf("%q", got)
 	}
 }
@@ -47,6 +47,20 @@ func TestTheSetupHoldsNoSecrets(t *testing.T) {
 	}
 	if s := string(b); strings.Contains(s, "SECRET") || !strings.Contains(s, `"password":true`) || !strings.Contains(s, "t.example/help") {
 		t.Errorf("%s", s)
+	}
+}
+
+func TestTheResolverIsShownWithoutAToken(t *testing.T) {
+	for address, want := range map[string]string{
+		"1.1.1.1":                              "1.1.1.1",
+		"tls://dns.example":                    "tls://dns.example",
+		"https://dns.example/dns-query":        "https://dns.example/dns-query",
+		"https://dns.example/SECRET":           "https://dns.example/…",
+		"https://dns.example/dns-query?SECRET": "https://dns.example/…",
+	} {
+		if got := shownDNS(address); got != want {
+			t.Errorf("%s: %s", address, got)
+		}
 	}
 }
 

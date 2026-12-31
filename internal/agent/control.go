@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"path/filepath"
 	"time"
 
 	"github.com/flint-proxy/flint/internal/bridge"
@@ -27,7 +28,7 @@ func Control(req bridge.Request, wait time.Duration) (bridge.Reply, error) {
 	if err != nil {
 		return bridge.Reply{}, ErrNotRunning
 	}
-	dir, err := store.Dir()
+	dir, err := dataDir()
 	if err != nil {
 		conn.Close()
 		return bridge.Reply{}, err
@@ -48,13 +49,23 @@ func Control(req bridge.Request, wait time.Duration) (bridge.Reply, error) {
 	return reply, nil
 }
 
+// dataDir is the folder of the data in full: $FLINT_HOME may be relative, and
+// two programs need not run in one folder.
+func dataDir() (string, error) {
+	dir, err := store.Dir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Abs(dir)
+}
+
 // control does a request for a client that is no window.
 func (a *Agent) control(m Message, reply func(bridge.Reply)) {
 	if m.Request == nil {
 		reply(bridge.Reply{Error: "no request"})
 		return
 	}
-	if dir, err := store.Dir(); err != nil || m.Store != dir {
+	if dir, err := dataDir(); err != nil || m.Store != dir {
 		reply(bridge.Reply{Error: otherStore})
 		return
 	}

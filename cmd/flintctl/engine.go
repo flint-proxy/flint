@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -156,28 +157,42 @@ func toStatus(s bridge.Status) Status {
 // turn turns the connection on or off and says what runs then. Off is the
 // app's too: with none there is only the tunnel to end.
 func turn(on bool) (Status, error) {
-	req := bridge.Request{Op: "off"}
-	if on {
-		req.Op = "on"
-		reply, err := engine(bridge.Request{Op: "snapshot"})
-		if err != nil {
+	if !on {
+		return readStatusAfter(turnOff())
+	}
+	reply, err := engine(bridge.Request{Op: "snapshot"})
+	if err != nil {
+		return Status{}, err
+	}
+	if reply.View != nil && reply.View.Mode != helper.ModeTUN && !appRuns() {
+		if err := startApp(); err != nil {
 			return Status{}, err
 		}
-		if reply.View != nil && reply.View.Mode != helper.ModeTUN && !appRuns() {
-			if err := startApp(); err != nil {
-				return Status{}, err
-			}
-		}
 	}
-	if _, err := engine(req); err != nil && (on || !helperMissing(err)) {
+	_, err = engine(bridge.Request{Op: "on"})
+	return readStatusAfter(err)
+}
+
+func turnOff() error {
+	reply, err := agent.Control(bridge.Request{Op: "off"}, answerWait)
+	if errors.Is(err, agent.ErrNotRunning) {
+		// With no app and no helper there is nothing that could be on.
+		if _, err := app.Off(); err != nil && !helper.IsNotInstalled(err) {
+			return err
+		}
+		return nil
+	}
+	if err == nil && reply.Error != "" {
+		err = errors.New(reply.Error)
+	}
+	return err
+}
+
+func readStatusAfter(err error) (Status, error) {
+	if err != nil {
 		return Status{}, err
 	}
 	return readStatus()
-}
-
-func helperMissing(err error) bool {
-	st, probe := app.Status()
-	return err != nil && helper.IsNotInstalled(probe) && !st.Running
 }
 
 // setMode changes the mode. In the app the tunnel may first ask for the
@@ -217,12 +232,22 @@ func readSetup() (Setup, error) {
 
 func toSetup(v app.View) Setup {
 	out := Setup{Servers: v.Servers, Selected: v.Selected, Policies: v.Policies, Policy: v.Policy, Mode: v.Mode, Port: v.Port,
-		Protect: v.Protect, LAN: v.LAN, Password: v.Auth != "", DNS: v.DNS, AutoConnect: v.AutoConnect,
+		Protect: v.Protect, LAN: v.LAN, Password: v.Auth != "", DNS: shownDNS(v.DNS), AutoConnect: v.AutoConnect,
 		Subscriptions: []app.Subscription{}}
 	for _, s := range v.Subscriptions {
 		out.Subscriptions = append(out.Subscriptions, withoutTokens(s))
 	}
 	return out
+}
+
+// shownDNS is the resolver without what may be the token of an account: the
+// path of an address of DNS over HTTPS, unless it is the usual one.
+func shownDNS(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || u.Host == "" || (u.User == nil && u.RawQuery == "" && u.Fragment == "" && (u.Path == "" || u.Path == "/" || u.Path == "/dns-query")) {
+		return address
+	}
+	return u.Scheme + "://" + u.Host + "/…"
 }
 
 // withoutTokens leaves out the provider's page, which may carry the token of
@@ -237,7 +262,7 @@ func withoutTokens(s app.Subscription) app.Subscription {
 
 // Delay is what measuring a server gave: milliseconds, or why not.
 type Delay struct {
-	ID    string `json:"id"`
+	ID    string `json:"id,omitempty"`
 	Name  string `json:"name"`
 	MS    int    `json:"ms,omitempty"`
 	Error string `json:"error,omitempty"`
@@ -256,7 +281,8 @@ func measure(refs []string, told func(Delay)) error {
 		for _, ref := range refs {
 			s, err := setup.server(ref)
 			if err != nil {
-				return err
+				told(Delay{Name: ref, Error: err.Error()})
+				continue
 			}
 			servers = append(servers, s)
 		}

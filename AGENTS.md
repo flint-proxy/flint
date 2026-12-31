@@ -81,7 +81,9 @@ menu of Windows and Linux (`internal/tray`).
   `helper.Supervisor` (`helper.RunLocal`); `helper.call` sends each request to
   the side it belongs to. The connection lives with the app: quitting turns off
   every mode, and the core of a crashed app ends on its closed stdin. The
-  command line has no supervisor of its own and drives the tunnel only.
+  command line has no supervisor of its own: it hands its requests to the
+  running app (`agent.Control`), starts it without a window when a mode needs
+  it, and works on the files and the helper itself when there is none.
 - Nothing the unprivileged side sends reaches the root core as written: the
   helper accepts only the server shape `ingest` produces and rules `policy`
   produces. A new server field or rule type has to be added to those checks.
@@ -133,14 +135,19 @@ menu of Windows and Linux (`internal/tray`).
   `portable` beside the program puts it in `data\` next to it.
 - `internal/app` — what the product does; the command line and the windows call
   the same functions here.
-- `cmd/flintctl` — the command line. `cmd/flint-helper` — the supervisor,
+- `cmd/flintctl` — the command line: `engine.go` does a request in the app or
+  here, `output.go` writes it for people or as JSON, `phone.go` asks Flint for
+  Android over adb (its `docs/adb.md` is the contract), `mcp.go` is the MCP
+  server, on the standard library alone. What it answers holds no keys,
+  addresses of servers or subscriptions, or passwords. `cmd/flint-helper` — the supervisor,
   root. `cmd/flint-core` — the core process the supervisor runs.
 - `internal/bridge` — the engine behind one call: a JSON request in, a JSON
   reply out. `bridge` exports it as a C library for the macOS app.
 - `internal/model` — the state a front end draws and the rules for changing
-  it; `internal/agent` serves it to a window in another process, one JSON
-  object per line (up to 16 MB), and the bridge hands the same messages to
-  the macOS app.
+  it; `internal/agent` serves it to a window in another process and to
+  `flintctl`, one JSON object per line (up to 16 MB), and the bridge hands the
+  same messages to the macOS app, which listens for `flintctl` on `app.sock`
+  in its data folder (`internal/agent/dial_*.go` has each system's address).
 - `internal/telemetry` — consent, crash files and their parsing, the queues,
   the cleaning of texts and the sending to Bugsink and Aptabase; the host only.
   `telemetry/endpoints.json` — their addresses, embedded in the build.

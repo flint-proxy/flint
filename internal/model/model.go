@@ -82,6 +82,7 @@ type Model struct {
 	exitFailed bool
 	exitAsking bool
 	updating   map[string]bool
+	awaiting   map[string][]func(bridge.Reply) // of a subscription being read
 	watchers   int
 	statsBusy  bool
 	statsOn    bool
@@ -146,6 +147,7 @@ func New(lang string) *Model {
 		Lang:      lang,
 		delays:    map[string]Delay{},
 		updating:  map[string]bool{},
+		awaiting:  map[string][]func(bridge.Reply){},
 		engine:    newLine(),
 		measuring: newLine(),
 		fetching:  newLine(),
@@ -511,31 +513,37 @@ func (m *Model) Turn(on bool, done func(bridge.Reply)) {
 	m.busy = true
 	m.mu.Unlock()
 	m.changed()
+	m.mu.Lock()
+	closing := m.closing
+	m.mu.Unlock()
+	if closing {
+		done(bridge.Reply{Error: "Flint is quitting"})
+		return
+	}
 	started := time.Now()
-	// What runs is asked on the same line, so after what came before.
-	m.call(m.engine, bridge.Request{Op: "status"}, func(r bridge.Reply) {
+	// Asked and done in one step of the line: of two callers, the second sees
+	// what the first made of it.
+	m.engine.push(func() {
+		r := m.Call(bridge.Request{Op: "status", Lang: m.Lang})
 		st := r.Status
 		if r.Error == "" && st != nil && !st.Blocked && st.Running == on && st.Captured == on {
 			m.finish(r, true, true)
 			done(r)
 			return
 		}
-		if !on {
+		if on {
+			r = m.Call(bridge.Request{Op: "on", Lang: m.Lang})
+			m.finish(r, true, true)
+			m.turnedOn(started, r)
+		} else {
 			m.mu.Lock()
 			m.offAsked = true
 			m.mu.Unlock()
-			m.call(m.engine, bridge.Request{Op: "off"}, func(r bridge.Reply) {
-				m.finish(r, true, true)
-				m.turnedOff()
-				done(r)
-			})
-			return
-		}
-		m.call(m.engine, bridge.Request{Op: "on"}, func(r bridge.Reply) {
+			r = m.Call(bridge.Request{Op: "off", Lang: m.Lang})
 			m.finish(r, true, true)
-			m.turnedOn(started, r)
-			done(r)
-		})
+			m.turnedOff()
+		}
+		done(r)
 	})
 }
 
@@ -643,11 +651,11 @@ func (m *Model) Subscription(req bridge.Request, done func(bridge.Reply)) {
 	if name != "" && (req.Op == "subUpdate" || req.Op == "subEdit") {
 		m.mu.Lock()
 		if m.updating[name] && req.Op == "subUpdate" {
-			m.mu.Unlock()
-			// It is being read already; its result comes as a change.
+			// It is being read already: its result is this one's too.
 			if done != nil {
-				done(bridge.Reply{})
+				m.awaiting[name] = append(m.awaiting[name], done)
 			}
+			m.mu.Unlock()
 			return
 		}
 		m.updating[name] = true
@@ -657,10 +665,15 @@ func (m *Model) Subscription(req bridge.Request, done func(bridge.Reply)) {
 	m.call(m.fetching, req, func(r bridge.Reply) {
 		m.mu.Lock()
 		delete(m.updating, name)
+		others := m.awaiting[name]
+		delete(m.awaiting, name)
 		m.mu.Unlock()
 		m.take(r, true)
 		if done != nil {
 			done(r)
+		}
+		for _, other := range others {
+			other(r)
 		}
 	})
 }

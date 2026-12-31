@@ -61,15 +61,15 @@ const usage = `usage:
   flintctl mcp                              serve this computer and the phone to an AI agent (MCP over stdio)
   flintctl version                          print the version
 
--json before or after any of the commands above config that answer prints one line of JSON:
-  {"ok":true,"result":...} or {"ok":false,"error":"..."}. While the app is open, commands go through it.
+With -json a command answers with one line of JSON, {"ok":true,"result":...} or {"ok":false,"error":"..."};
+config, helper, telemetry and the changes of core have none. While the app is open, commands go through it.
 `
 
 // command is one of the commands below: what it did or read, nil for a change
 // that says nothing more. A result writes itself for people when it has a text.
 type command func(args []string) (any, error)
 
-type texter interface{ text(w io.Writer) }
+type texter interface{ text(out, notes io.Writer) }
 
 var commands = map[string]command{
 	"import": cmdImport,
@@ -87,7 +87,6 @@ var commands = map[string]command{
 	"on":          func([]string) (any, error) { return shown(turn(true)) },
 	"off":         func([]string) (any, error) { return shown(turn(false)) },
 	"status":      func([]string) (any, error) { return shown(readStatus()) },
-	"delay":       cmdDelay,
 	"exit":        cmdExit,
 	"sub":         cmdSub,
 	"connections": cmdConnections,
@@ -145,6 +144,10 @@ func main() {
 	name, args := args[0], args[1:]
 	var result any
 	var err error
+	if asJSON && (name == "telemetry" || name == "helper" || name == "config" || name == "mcp" || name == "core" && len(args) > 0 && args[0] != "list") {
+		writeJSON(os.Stdout, nil, fmt.Errorf("%s has no -json", name))
+		os.Exit(2)
+	}
 	switch name {
 	case "version":
 		result = version(build.Version)
@@ -152,7 +155,18 @@ func main() {
 	case "telemetry":
 		err = cmdTelemetry(args)
 	case "core":
-		err = cmdCore(args)
+		if asJSON {
+			result, err = coreState()
+		} else {
+			err = cmdCore(args)
+		}
+	case "delay":
+		useChosenCore()
+		if asJSON {
+			result, err = cmdDelay(args)
+		} else {
+			err = measure(args, func(d Delay) { d.text(os.Stdout) })
+		}
 	case "helper":
 		// Runs as root: it must not create the user's store with root as owner.
 		err = cmdHelper(args)
@@ -174,7 +188,7 @@ func main() {
 		writeJSON(os.Stdout, result, err)
 	} else {
 		if t, ok := result.(texter); ok && result != nil {
-			t.text(os.Stdout)
+			t.text(os.Stdout, os.Stderr)
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "flintctl:", err)
@@ -436,7 +450,7 @@ func linkHost(link string) string {
 
 // cmdDelay measures the named servers, or all of them, one after another.
 func cmdDelay(args []string) (any, error) {
-	delays := delayList{}
+	delays := []Delay{}
 	err := measure(args, func(d Delay) { delays = append(delays, d) })
 	return delays, err
 }

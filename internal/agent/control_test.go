@@ -10,7 +10,6 @@ import (
 
 	"github.com/flint-proxy/flint/internal/bridge"
 	"github.com/flint-proxy/flint/internal/model"
-	"github.com/flint-proxy/flint/internal/store"
 )
 
 // controlled asks an agent whose engine is call, as Control does, from a
@@ -19,7 +18,11 @@ func controlled(t *testing.T, data string, call func(bridge.Request) bridge.Repl
 	t.Helper()
 	t.Setenv("FLINT_HOME", filepath.Join(t.TempDir(), "home"))
 	if data == "" {
-		data = dataDir(t)
+		dir, err := dataDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data = dir
 	}
 	m := model.New("en")
 	m.Call = call
@@ -33,15 +36,6 @@ func controlled(t *testing.T, data string, call func(bridge.Request) bridge.Repl
 		}
 		return reply
 	}
-}
-
-func dataDir(t *testing.T) string {
-	t.Helper()
-	dir, err := store.Dir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return dir
 }
 
 func TestControlTurnsAndSaysHowItWent(t *testing.T) {
@@ -121,4 +115,43 @@ func TestControlRefusesOtherData(t *testing.T) {
 	if r := do(bridge.Request{Op: "remove", Server: "x"}); r.Error != otherStore {
 		t.Errorf("%+v", r)
 	}
+}
+
+// Two commands at once: what is told last is what is so.
+func TestTurnsDoNotOvertake(t *testing.T) {
+	var mu sync.Mutex
+	running := false
+	var starts int
+	do := controlled(t, "", func(req bridge.Request) bridge.Reply {
+		time.Sleep(time.Millisecond)
+		mu.Lock()
+		defer mu.Unlock()
+		switch req.Op {
+		case "on":
+			starts++
+			running = true
+		case "off":
+			running = false
+		}
+		return bridge.Reply{Status: &bridge.Status{Running: running, Captured: running}}
+	})
+	var all sync.WaitGroup
+	for range 4 {
+		all.Go(func() {
+			if r := do(bridge.Request{Op: "on"}); !r.Status.Running {
+				t.Errorf("on said %+v", r.Status)
+			}
+		})
+	}
+	all.Wait()
+	if starts != 1 {
+		t.Errorf("started %d times", starts)
+	}
+	all.Go(func() { do(bridge.Request{Op: "on"}) })
+	all.Go(func() {
+		if r := do(bridge.Request{Op: "off"}); r.Status.Running {
+			t.Errorf("off said %+v", r.Status)
+		}
+	})
+	all.Wait()
 }

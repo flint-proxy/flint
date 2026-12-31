@@ -55,9 +55,9 @@ func coreName(line string) string {
 
 type version string
 
-func (v version) text(w io.Writer) { fmt.Fprintln(w, string(v)) }
+func (v version) text(w, _ io.Writer) { fmt.Fprintln(w, string(v)) }
 
-func (s Setup) text(w io.Writer) {
+func (s Setup) text(w, _ io.Writer) {
 	mark := func(on bool) string {
 		if on {
 			return "*"
@@ -74,7 +74,7 @@ func (s Setup) text(w io.Writer) {
 	}
 }
 
-func (s Status) text(w io.Writer) {
+func (s Status) text(w, _ io.Writer) {
 	fmt.Fprintln(w, s.sentence())
 	if s.Core != "" {
 		fmt.Fprintln(w, "core:", s.Core)
@@ -130,22 +130,24 @@ func (s Status) sentence() string {
 
 type importResult app.ImportResult
 
-func (r importResult) text(w io.Writer) {
+// text keeps the notes apart, so that the list of servers can be read by a
+// script.
+func (r importResult) text(w, notes io.Writer) {
 	for _, server := range r.Imported {
 		fmt.Fprintf(w, "%s  %s\n", server.ID, server.Name)
 	}
 	for _, failure := range r.Failed {
 		// The line itself is not echoed: it holds credentials.
-		fmt.Fprintf(w, "entry %d: not imported: %s\n", failure.Entry, failure.Reason)
+		fmt.Fprintf(notes, "entry %d: not imported: %s\n", failure.Entry, failure.Reason)
 	}
 	for _, warning := range r.Warnings {
-		fmt.Fprintf(w, "warning: %s: %s\n", warning.Name, warning.Reason)
+		fmt.Fprintf(notes, "warning: %s: %s\n", warning.Name, warning.Reason)
 	}
 }
 
 type subscriptionResult app.ImportResult
 
-func (r subscriptionResult) text(w io.Writer) {
+func (r subscriptionResult) text(w, _ io.Writer) {
 	fmt.Fprintf(w, "servers read: %d, entries not read: %d\n", len(r.Imported), len(r.Failed))
 	for _, f := range r.Failed {
 		fmt.Fprintf(w, "  entry %d: %s\n", f.Entry, f.Reason)
@@ -157,27 +159,23 @@ func (r subscriptionResult) text(w io.Writer) {
 
 type subscriptionList []app.Subscription
 
-func (l subscriptionList) text(w io.Writer) { listSubscriptions(w, l) }
+func (l subscriptionList) text(w, _ io.Writer) { listSubscriptions(w, l) }
 
-type delayList []Delay
-
-func (l delayList) text(w io.Writer) {
-	for _, d := range l {
-		if d.Error != "" {
-			fmt.Fprintf(w, "%-22s failed: %s\n", d.Name, d.Error)
-		} else {
-			fmt.Fprintf(w, "%-22s %d ms\n", d.Name, d.MS)
-		}
+func (d Delay) text(w io.Writer) {
+	if d.Error != "" {
+		fmt.Fprintf(w, "%-22s failed: %s\n", d.Name, d.Error)
+		return
 	}
+	fmt.Fprintf(w, "%-22s %d ms\n", d.Name, d.MS)
 }
 
 type exit helper.Exit
 
-func (e exit) text(w io.Writer) { fmt.Fprintln(w, e.IP, e.Country) }
+func (e exit) text(w, _ io.Writer) { fmt.Fprintln(w, e.IP, e.Country) }
 
 type traffic helper.Stats
 
-func (t traffic) text(w io.Writer) {
+func (t traffic) text(w, _ io.Writer) {
 	for _, c := range t.Connections {
 		fmt.Fprintf(w, "%s\t%s\t%s:%d\t%s\n", c.ID, c.Network, c.Host, c.Port, c.Via)
 	}
@@ -185,4 +183,4 @@ func (t traffic) text(w io.Writer) {
 
 type policyText app.PolicyDoc
 
-func (p policyText) text(w io.Writer) { fmt.Fprintln(w, p.Text) }
+func (p policyText) text(w, _ io.Writer) { fmt.Fprintln(w, p.Text) }
