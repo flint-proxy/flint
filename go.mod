@@ -155,4 +155,4 @@ require (
 // The core is the compat layer of the fork; the phone runs the same one.
 replace github.com/metacubex/utls => github.com/flint-proxy/utls v1.9.0-oviron.6
 
-replace github.com/metacubex/mihomo => github.com/flint-proxy/mihomo v1.19.36-flint.4
+replace github.com/metacubex/mihomo => github.com/flint-proxy/mihomo v1.19.36-flint.5
