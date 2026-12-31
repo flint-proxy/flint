@@ -86,7 +86,7 @@ func TestSharingIsTold(t *testing.T) {
 	for want, set := range map[string]func(*bridge.Status){
 		"sharing waits":                    func(*bridge.Status) {},
 		"shared with br0 (192.168.2.0/24)": func(s *bridge.Status) { s.ShareTargets = []string{"br0 (192.168.2.0/24)"} },
-		"kept offline (pf is busy)":        func(s *bridge.Status) { s.ShareProblem = "pf is busy" },
+		"not shared (pf is busy)":          func(s *bridge.Status) { s.ShareProblem = "pf is busy" },
 	} {
 		s := s
 		set(&s)

@@ -132,20 +132,21 @@ func (f *shareFinder) accessPoints() (map[string]bool, error) {
 
 func (f *shareFinder) sharedByNetworkManager(candidates []ShareTarget) (map[string]bool, error) {
 	shared := map[string]bool{}
-	out, err := f.run("nmcli", "-t", "-f", "DEVICE,CONNECTION", "device", "status")
+	out, err := f.run("nmcli", "-t", "-f", "DEVICE,CON-UUID", "device", "status")
 	if errors.Is(err, errToolAbsent) {
 		return shared, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("nmcli device status: %w", err)
 	}
+	// By UUID: several connections may have one name.
 	connections := parseNmcliDevices(out)
 	for _, t := range candidates {
 		conn, ok := connections[t.Interface]
 		if !ok {
 			continue
 		}
-		method, err := f.run("nmcli", "-g", "ipv4.method", "connection", "show", conn)
+		method, err := f.run("nmcli", "-g", "ipv4.method", "connection", "show", "uuid", conn)
 		if err != nil {
 			return nil, fmt.Errorf("nmcli connection show: %w", err)
 		}
@@ -203,7 +204,7 @@ func parseIwAccessPoints(text string) []string {
 	return out
 }
 
-// parseNmcliDevices reads `nmcli -t -f DEVICE,CONNECTION device status`: the
+// parseNmcliDevices reads `nmcli -t -f DEVICE,CON-UUID device status`: the
 // connection active on each device. Terse output escapes ':' and '\' in the
 // values with '\'.
 func parseNmcliDevices(text string) map[string]string {

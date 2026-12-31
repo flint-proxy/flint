@@ -109,14 +109,14 @@ func readNAT(path string) (*natSharing, error) {
 	}
 	enabled, err := run("/usr/bin/plutil", "-extract", "NAT.Enabled", "raw", "-o", "-", path)
 	if err != nil {
-		if isMissingNATKey(err) {
+		if isMissingNATKey(enabled, err) {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("reading NAT.Enabled: %w", err)
 	}
 	devices, err := run("/usr/bin/plutil", "-extract", "NAT.SharingDevices", "json", "-o", "-", path)
 	if err != nil {
-		if !isMissingNATKey(err) {
+		if !isMissingNATKey(devices, err) {
 			return nil, fmt.Errorf("reading NAT.SharingDevices: %w", err)
 		}
 		devices = ""
@@ -125,8 +125,9 @@ func readNAT(path string) (*natSharing, error) {
 	return &natSharing{enabled: on, devices: list}, nil
 }
 
-func isMissingNATKey(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "No value at that key path")
+// isMissingNATKey: plutil says so, on whichever of its outputs.
+func isMissingNATKey(out string, err error) bool {
+	return err != nil && strings.Contains(out+err.Error(), "No value at that key path")
 }
 
 // parseNATPlist reads the two settings of Internet Sharing: NAT.Enabled as

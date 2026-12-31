@@ -204,8 +204,10 @@ func icsShare(tunGUID string, targets []string, saved *shareSaved) error {
 		for g := range stale {
 			delete(saved.Sharing, g)
 		}
+		// A tunnel the person made public by hand is theirs, and stays so.
+		ours := slicesContainFold(saved.Tunnels, tunGUID) || !m.public(tunGUID)
 		saved.Tunnels = kept
-		if !slicesContainFold(saved.Tunnels, tunGUID) {
+		if ours && !slicesContainFold(saved.Tunnels, tunGUID) {
 			saved.Tunnels = append(saved.Tunnels, tunGUID)
 		}
 

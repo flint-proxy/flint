@@ -136,7 +136,7 @@ func (s Status) sentence() string {
 func (s Status) sharing() string {
 	switch {
 	case s.ShareProblem != "":
-		return "not shared, the devices are kept offline (" + s.ShareProblem + ")"
+		return "not shared (" + s.ShareProblem + ")"
 	case len(s.ShareTargets) > 0:
 		return "shared with " + strings.Join(s.ShareTargets, ", ")
 	}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/netip"
 	"runtime"
+	"slices"
 	"sync"
 	"unsafe"
 
@@ -42,6 +43,14 @@ type Rules struct {
 	// set only once forwarding and sharing are in place, so a half-made
 	// share stays closed.
 	ShareAllow bool
+}
+
+// closesDNS says whether names are kept from the resolvers outside the tunnel:
+// under the full guard, and while the tunnel is shared. Windows answers the
+// names of the shared devices itself and asks the resolvers of every adapter
+// for them, so without this they would leave past the tunnel from the host.
+func (r Rules) closesDNS() bool {
+	return r.Full || r.TunLUID != 0 && len(r.ShareLUIDs) > 0
 }
 
 // Guard holds one set of rules at a time.
@@ -144,9 +153,15 @@ func install(session uintptr, r Rules) error {
 		return wrapErr(err)
 	}
 
-	layers := []windows.GUID{cFWPM_LAYER_ALE_AUTH_CONNECT_V6}
+	// closed are the layers where what no filter permits is refused; layers
+	// are all those with filters.
+	closed := []windows.GUID{cFWPM_LAYER_ALE_AUTH_CONNECT_V6}
 	if r.Full {
-		layers = append(layers, cFWPM_LAYER_ALE_AUTH_CONNECT_V4)
+		closed = append(closed, cFWPM_LAYER_ALE_AUTH_CONNECT_V4)
+	}
+	layers := closed
+	if !r.Full && r.closesDNS() {
+		layers = append(slices.Clone(closed), cFWPM_LAYER_ALE_AUTH_CONNECT_V4)
 	}
 
 	// The core goes anywhere: it carries the tunnel.
@@ -177,7 +192,7 @@ func install(session uintptr, r Rules) error {
 		}
 	}
 
-	if r.Full {
+	if r.closesDNS() {
 		// Names are resolved inside the tunnel or by the core, never by the
 		// resolver of the local network: a name is a leak too.
 		dns := []wtFwpmFilterCondition0{
@@ -189,6 +204,8 @@ func install(session uintptr, r Rules) error {
 		if err := add(session, bo, "Block DNS past the tunnel", layers, 14, cFWP_ACTION_BLOCK, dns); err != nil {
 			return err
 		}
+	}
+	if r.Full {
 		var v4 []wtFwpV4AddrAndMask
 		for _, p := range r.LocalV4 {
 			if !p.Addr().Is4() {
@@ -255,7 +272,7 @@ func install(session uintptr, r Rules) error {
 	}
 
 	// The rest is refused: IPv6 always, IPv4 under the full guard.
-	return add(session, bo, "Block the rest", layers, 0, cFWP_ACTION_BLOCK, nil)
+	return add(session, bo, "Block the rest", closed, 0, cFWP_ACTION_BLOCK, nil)
 }
 
 // forwardFilter is one filter of the forwarding layers: packets that arrive

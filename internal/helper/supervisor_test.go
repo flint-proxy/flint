@@ -90,6 +90,7 @@ func supervisor(t *testing.T, captured bool) *Supervisor {
 	t.Setenv("FAKE_CORE", "1")
 	s := &Supervisor{
 		CorePath:      os.Args[0],
+		HomeDir:       t.TempDir(),
 		Captured:      func() bool { return captured },
 		DeviceTimeout: 300 * time.Millisecond,
 	}
@@ -1234,5 +1235,110 @@ func TestDiedTellsAFailureFromAStop(t *testing.T) {
 	case state := <-ends:
 		t.Fatalf("a stop was told as a failure: %v", state)
 	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// A search that fails with nothing known is a problem to show: a hotspot may
+// be on, and nobody would know that its devices are not guarded.
+func TestAFailedFirstSearchIsTold(t *testing.T) {
+	s, g, f := sharing(t)
+	f.targets, f.err = nil, errors.New("nmcli did not answer")
+	if err := s.do(shared("first", 1)); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.Status(); !strings.Contains(st.ShareProblem, "nmcli did not answer") {
+		t.Fatalf("got %+v", st)
+	}
+	f.mu.Lock()
+	f.targets, f.err = []ShareTarget{shareTarget("bridge104", "192.168.2.0/24")}, nil
+	f.mu.Unlock()
+	s.Reassert()
+	if st := s.Status(); st.ShareProblem != "" || len(g.view().opts.Targets) != 1 {
+		t.Fatalf("got %+v, %v", st, g.view().log)
+	}
+}
+
+// What a failed search did find is guarded, beside what was known.
+func TestAFailedSearchKeepsWhatItFound(t *testing.T) {
+	s, g, f := sharing(t)
+	if err := s.do(shared("first", 1)); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	f.targets, f.err = []ShareTarget{shareTarget("wlan1", "10.42.0.0/24")}, errors.New("nmcli did not answer")
+	f.mu.Unlock()
+	s.Reassert()
+	if v := g.view(); len(v.opts.Targets) != 2 {
+		t.Fatalf("got %+v", v.opts)
+	}
+}
+
+// Sharing that could not be set up is tried again after a while.
+func TestAShareProblemIsTriedAgain(t *testing.T) {
+	s, g, _ := sharing(t)
+	g.problem = errors.New("another connection is shared")
+	if err := s.do(shared("first", 1)); err != nil {
+		t.Fatal(err)
+	}
+	engaged := len(g.view().log)
+	s.Reassert()
+	if n := len(g.view().log); n != engaged {
+		t.Fatalf("tried again at once: %v", g.view().log)
+	}
+	g.mu.Lock()
+	g.problem = nil
+	g.mu.Unlock()
+	s.mu.Lock()
+	s.shareTried = time.Now().Add(-shareRetry)
+	s.mu.Unlock()
+	s.Reassert()
+	if st := s.Status(); st.ShareProblem != "" || len(g.view().log) != engaged+1 {
+		t.Fatalf("got %+v, %v", st, g.view().log)
+	}
+}
+
+// A helper that starts after one that died under a full guard keeps the
+// shared devices closed whenever it loads the rules again.
+func TestAHelperStartedAnewKeepsSharedDevicesClosed(t *testing.T) {
+	s, g, f := sharing(t)
+	if err := s.do(shared("first", 1)); err != nil {
+		t.Fatal(err)
+	}
+	next := &Supervisor{Guard: g, HomeDir: s.HomeDir, DetectShared: f.find, Captured: s.Captured, TunName: s.TunName}
+	next.Init()
+	if st := next.Status(); !st.Blocked || len(st.ShareTargets) != 1 {
+		t.Fatalf("got %+v", st)
+	}
+	next.Leave()
+	if v := g.view(); !v.opts.Full || !v.opts.Share || len(v.opts.Targets) != 1 {
+		t.Fatalf("got %+v", v.opts)
+	}
+	// Turned off, nothing is held for later.
+	next.Stop()
+	if _, ok := next.loadShareHeld(); ok {
+		t.Fatal("the shared interfaces are still kept")
+	}
+}
+
+// Sharing is undone before the core makes the device anew, and is back when
+// the core refuses the change.
+func TestSharingIsUndoneBeforeTheDeviceChanges(t *testing.T) {
+	s, g, _ := sharing(t)
+	if err := s.do(shared("first", 1)); err != nil {
+		t.Fatal(err)
+	}
+	before := len(g.view().log)
+	if err := s.do(protected("refuse-me", 2)); err == nil {
+		t.Fatal("the config was not refused")
+	}
+	log := g.view().log[before:]
+	if len(log) != 2 || !strings.HasPrefix(log[0], `engage tun="" full=true share`) || !strings.HasPrefix(log[1], `engage tun="utun9" full=true share`) {
+		t.Fatalf("got %v", log)
+	}
+	if err := s.do(protected("first", 3)); err != nil {
+		t.Fatal(err)
+	}
+	if v := g.view(); v.opts.Share || v.opts.TUN != "utun9" {
+		t.Fatalf("got %+v", v.opts)
 	}
 }

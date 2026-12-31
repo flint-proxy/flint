@@ -28,6 +28,8 @@ type pfGuard struct {
 	mu sync.Mutex
 	// problem is why the shared devices are kept blocked; see ShareProblem.
 	problem error
+	// targets are the shared networks the rules hold already.
+	targets map[string]bool
 }
 
 func pfctl(stdin string, args ...string) (string, error) {
@@ -60,7 +62,7 @@ func (g *pfGuard) Engage(opts GuardOptions) error {
 			log.Printf("guard: forwarding was not put back: %v", err)
 		}
 		g.mu.Lock()
-		g.problem = nil
+		g.problem, g.targets = nil, nil
 		g.mu.Unlock()
 		if out, err := pfctl(pfRules(opts, connected), "-a", pfAnchor, "-f", "-"); err != nil {
 			return fmt.Errorf("the firewall refused the rules: %v: %s", err, strings.TrimSpace(out))
@@ -70,12 +72,25 @@ func (g *pfGuard) Engage(opts GuardOptions) error {
 	// Load fail-closed rules and enable pf before turning on IPv4 forwarding,
 	// so shared clients are blocked first and only allowed into TUN once
 	// everything sharing needs is in place.
+	var refused error
 	if out, err := pfctl(pfShareRules(opts, "", connected), "-a", pfAnchor, "-f", "-"); err != nil {
-		return fmt.Errorf("the firewall refused the rules: %v: %s", err, strings.TrimSpace(out))
+		refused = fmt.Errorf("the firewall refused the rules: %v: %s", err, strings.TrimSpace(out))
+		// The rules of sharing must not cost the host its own: the devices
+		// are only dropped then.
+		if _, err := pfctl(pfDropShared(opts, connected), "-a", pfAnchor, "-f", "-"); err != nil {
+			return refused
+		}
 	}
 	if err := ensurePFEnabled(); err != nil {
 		return err
 	}
+	if refused != nil {
+		g.mu.Lock()
+		g.problem = refused
+		g.mu.Unlock()
+		return nil
+	}
+	g.dropOldStates(opts.Targets)
 	if opts.TUN == "" {
 		g.mu.Lock()
 		g.problem = nil
@@ -88,15 +103,38 @@ func (g *pfGuard) Engage(opts GuardOptions) error {
 	} else if nat, err := pfctl("", "-sn"); err != nil || !strings.Contains(nat, `nat-anchor "com.apple/*"`) {
 		problem = say.New(`the firewall of this Mac does not apply "com.apple/*" translation rules, so the tunnel cannot be shared`)
 	}
+	if problem == nil {
+		// The host rules are in place already: a refusal now is a problem of
+		// sharing alone, and the devices stay blocked.
+		if out, err := pfctl(pfRules(opts, connected), "-a", pfAnchor, "-f", "-"); err != nil {
+			problem = fmt.Errorf("the firewall refused the rules: %v: %s", err, strings.TrimSpace(out))
+		}
+	}
 	g.mu.Lock()
 	g.problem = problem
 	g.mu.Unlock()
-	if problem == nil {
-		if out, err := pfctl(pfRules(opts, connected), "-a", pfAnchor, "-f", "-"); err != nil {
-			return fmt.Errorf("the firewall refused the rules: %v: %s", err, strings.TrimSpace(out))
+	return nil
+}
+
+// dropOldStates ends the connections devices opened before their network was
+// guarded: pf asks a state before the rules, and theirs would go on past the
+// tunnel.
+func (g *pfGuard) dropOldStates(targets []ShareTarget) {
+	g.mu.Lock()
+	had := g.targets
+	g.targets = map[string]bool{}
+	for _, t := range targets {
+		g.targets[shareLabel(t)] = true
+	}
+	g.mu.Unlock()
+	for _, t := range targets {
+		if had[shareLabel(t)] {
+			continue
+		}
+		if out, err := pfctl("", "-k", t.Prefix.Masked().String()); err != nil {
+			log.Printf("share: old connections were not ended: %v: %s", err, strings.TrimSpace(out))
 		}
 	}
-	return nil
 }
 
 // ensurePFEnabled enables pf if not already enabled by Flint and stores its
@@ -126,7 +164,7 @@ func (g *pfGuard) Release() error {
 		log.Printf("guard: forwarding was not put back: %v", err)
 	}
 	g.mu.Lock()
-	g.problem = nil
+	g.problem, g.targets = nil, nil
 	g.mu.Unlock()
 	if err != nil {
 		return fmt.Errorf("the firewall kept the rules: %v: %s", err, strings.TrimSpace(out))

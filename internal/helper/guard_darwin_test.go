@@ -3,6 +3,7 @@ package helper
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 	"strings"
@@ -180,5 +181,24 @@ func TestBlockedSharingKeepsTheHostTunnel(t *testing.T) {
 	}
 	if !strings.Contains(rules, "pass quick on utun9 all flags any") || !strings.Contains(rules, "block drop out quick inet tagged FLINT_SHARE") {
 		t.Errorf("got:\n%s", rules)
+	}
+}
+
+// pf reads the rules, without loading them.
+func TestPfAcceptsTheRules(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root")
+	}
+	targets := []ShareTarget{{Interface: "bridge100", Prefix: netip.MustParsePrefix("192.168.2.0/24")}, {Interface: "bridge101", Prefix: netip.MustParsePrefix("192.168.3.0/24")}}
+	for name, rules := range map[string]string{
+		"full":                pfRules(GuardOptions{TUN: "utun9", CoreGID: CoreGID, Full: true}, nil),
+		"share, full":         pfRules(GuardOptions{TUN: "utun9", CoreGID: CoreGID, Full: true, Share: true, Targets: targets}, nil),
+		"share, ipv6":         pfRules(GuardOptions{TUN: "utun9", CoreGID: CoreGID, Share: true, Targets: targets}, nil),
+		"share, closed":       pfShareRules(GuardOptions{TUN: "utun9", CoreGID: CoreGID, Full: true, Share: true, Targets: targets}, "", nil),
+		"shared only dropped": pfDropShared(GuardOptions{TUN: "utun9", CoreGID: CoreGID, Full: true, Share: true, Targets: targets}, nil),
+	} {
+		if out, err := pfctl(rules, "-n", "-a", pfAnchor, "-f", "-"); err != nil {
+			t.Errorf("%s: %v: %s\n%s", name, err, out, rules)
+		}
 	}
 }

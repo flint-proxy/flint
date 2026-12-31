@@ -278,7 +278,8 @@ with `GDK_BACKEND=wayland`; `weston-screenshooter` takes the picture, and the
 window's actions are reachable on that bus (`org.gtk.Actions` of
 `io.github.oviron.flint` at `/io/github/oviron/flint/window/1`).
 `TestNftAcceptsTheRules` checks the guard with `nft -c` and runs only as root
-with `nft` installed; CI skips it.
+with `nft` installed, and `TestPfAcceptsTheRules` does it with `pfctl -n` on
+macOS; CI runs both as root.
 
 CI (`.github/workflows/ci.yml`) runs on `main` and pull requests into
 it, but not for changes to the READMEs, `LICENSE` or `docs/` alone. It runs

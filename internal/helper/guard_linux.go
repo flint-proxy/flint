@@ -142,6 +142,21 @@ func nftShareRules(opts GuardOptions, shareTUN string, connected []string) strin
 	return b.String()
 }
 
+// nftDropShared is the rules of the host and the plainest way to keep the
+// shared devices in.
+func nftDropShared(opts GuardOptions, connected []string) string {
+	host := opts
+	host.Share, host.Targets = false, nil
+	var b strings.Builder
+	b.WriteString(nftRules(host, connected))
+	fmt.Fprintf(&b, "table %s {\n\tchain forward {\n\t\ttype filter hook forward priority filter; policy accept;\n", nftTable)
+	for _, t := range sortTargets(opts.Targets) {
+		fmt.Fprintf(&b, "\t\tiifname %q drop comment %q\n", t.Interface, shareGuardLabel)
+	}
+	b.WriteString("\t}\n}\n")
+	return b.String()
+}
+
 // shareGuardLabel marks the rule that keeps the shared devices in.
 const shareGuardLabel = "flint-share-guard"
 
@@ -202,7 +217,13 @@ func (g *nftGuard) Engage(opts GuardOptions) error {
 		return nil
 	}
 	if err := loadRules(nftShareRules(opts, "", connected)); err != nil {
-		return err
+		// A part for sharing this kernel does not know must not cost the host
+		// its rules: the devices are only dropped then.
+		if errors.Is(err, errNoNft) || loadRules(nftDropShared(opts, connected)) != nil {
+			return err
+		}
+		g.sharing, g.shareProblem = true, err
+		return nil
 	}
 	g.sharing = true
 	g.shareProblem = setUpShare(opts)

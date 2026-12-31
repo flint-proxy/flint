@@ -60,3 +60,20 @@ func TestTheSharedDevicesGoIntoTheTunnelOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestNamesAreClosedWhileShared(t *testing.T) {
+	for _, c := range []struct {
+		rules Rules
+		want  bool
+	}{
+		{Rules{TunLUID: 7}, false},
+		{Rules{TunLUID: 7, ShareLUIDs: []uint64{11}}, true},
+		// With no tunnel there is no other resolver to ask.
+		{Rules{ShareLUIDs: []uint64{11}}, false},
+		{Rules{Full: true}, true},
+	} {
+		if got := c.rules.closesDNS(); got != c.want {
+			t.Errorf("%+v: %v", c.rules, got)
+		}
+	}
+}

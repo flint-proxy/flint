@@ -112,7 +112,7 @@ func sameTargets(a, b []ShareTarget) bool {
 	}
 	a, b = sortTargets(a), sortTargets(b)
 	for i := range a {
-		if a[i].Interface != b[i].Interface || a[i].Prefix != b[i].Prefix || a[i].LUID != b[i].LUID {
+		if a[i].Interface != b[i].Interface || a[i].Prefix != b[i].Prefix || a[i].LUID != b[i].LUID || a[i].Index != b[i].Index {
 			return false
 		}
 	}
@@ -218,6 +218,18 @@ func pfShareRules(opts GuardOptions, shareTUN string, connected []string) string
 		line("block return out inet6 all")
 	}
 	return b.String()
+}
+
+// pfDropShared is the rules of the host and the plainest way to keep the
+// shared devices in.
+func pfDropShared(opts GuardOptions, connected []string) string {
+	host := opts
+	host.Share, host.Targets = false, nil
+	rules := pfRules(host, connected)
+	for _, t := range sortTargets(opts.Targets) {
+		rules += fmt.Sprintf("block drop in quick on %s all\n", t.Interface)
+	}
+	return rules
 }
 
 // connectedNetworks lists the IPv4 networks of the interfaces that are up,

@@ -157,6 +157,7 @@ func TestNftAcceptsTheRules(t *testing.T) {
 	}
 	for name, rules := range map[string]string{
 		"full":                 nftRules(GuardOptions{TUN: "flint", CoreGID: CoreGID, Full: true}, []string{"203.0.113.0/24"}),
+		"shared only dropped":  nftDropShared(GuardOptions{TUN: "flint", CoreGID: CoreGID, Full: true, Share: true, Targets: twoTargets}, nil),
 		"full, no tun":         nftRules(GuardOptions{CoreGID: CoreGID, Full: true}, nil),
 		"ipv6":                 nftRules(GuardOptions{TUN: "flint", CoreGID: CoreGID}, nil),
 		"share, full":          nftRules(GuardOptions{TUN: "flint", CoreGID: CoreGID, Full: true, Share: true, Targets: twoTargets}, []string{"203.0.113.0/24"}),
@@ -226,7 +227,13 @@ func TestTheSharedDevicesAreLetInLast(t *testing.T) {
 			}
 			return nil
 		}, want: []string{"load closed", "set up", "load open"}, problem: true},
-		{name: "host refused", opts: sharing, loadFail: func(string) error { return errors.New("refused") }, want: []string{"load closed"}, engage: true},
+		{name: "host refused", opts: sharing, loadFail: func(string) error { return errors.New("refused") }, want: []string{"load closed", "load closed"}, engage: true},
+		{name: "a part of sharing refused", opts: sharing, loadFail: func(rules string) error {
+			if strings.Contains(rules, "maxseg") {
+				return errors.New("refused")
+			}
+			return nil
+		}, want: []string{"load closed", "load closed"}, problem: true},
 		{name: "not shared", opts: GuardOptions{TUN: "flint", CoreGID: CoreGID, Full: true}, want: []string{"tear down", "load host"}},
 	} {
 		f := &fakeSystem{setUp: c.setUp, loadFail: c.loadFail}

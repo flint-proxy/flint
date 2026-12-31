@@ -222,6 +222,7 @@ var ru = map[string]string{
 	"the connection is gone already":                       "соединение уже закрыто",
 
 	// Sharing the tunnel.
+	"the shared networks could not be looked up: %w":                                                            "не удалось узнать, какие сети раздаёт система: %w",
 	"IPv4 forwarding could not be turned on: %w":                                                                "не удалось включить пересылку IPv4: %w",
 	"the firewall of this Mac does not apply \"com.apple/*\" translation rules, so the tunnel cannot be shared": "брандмауэр этого Mac не применяет правила трансляции «com.apple/*», поэтому раздать туннель нельзя",
 	"the routing rule for the shared network could not be added: %w":                                            "не удалось добавить правило маршрутизации для раздаваемой сети: %w",

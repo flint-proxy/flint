@@ -258,10 +258,10 @@ func TestTheSharedInterfacesAreFound(t *testing.T) {
 	}{err: errToolAbsent}
 	tools := fakeTools{
 		"iw dev": {out: "phy#0\n\tInterface wlp2s0\n\t\ttype AP\n"},
-		"nmcli -t -f DEVICE,CONNECTION device status":  {out: "wlp2s0:Hotspot\nenp3s0:Wired\nenx01:Phone\n"},
-		"nmcli -g ipv4.method connection show Hotspot": {out: "shared\n"},
-		"nmcli -g ipv4.method connection show Wired":   {out: "auto\n"},
-		"nmcli -g ipv4.method connection show Phone":   {out: "shared\n"},
+		"nmcli -t -f DEVICE,CON-UUID device status":         {out: "wlp2s0:Hotspot\nenp3s0:Wired\nenx01:Phone\n"},
+		"nmcli -g ipv4.method connection show uuid Hotspot": {out: "shared\n"},
+		"nmcli -g ipv4.method connection show uuid Wired":   {out: "auto\n"},
+		"nmcli -g ipv4.method connection show uuid Phone":   {out: "shared\n"},
 	}
 	f := &shareFinder{run: tools.run}
 	got, err := f.find(candidates)
@@ -271,7 +271,7 @@ func TestTheSharedInterfacesAreFound(t *testing.T) {
 
 	// A tool that is not there, or NetworkManager that does not run, skips
 	// its test without a word.
-	tools["nmcli -t -f DEVICE,CONNECTION device status"] = absent
+	tools["nmcli -t -f DEVICE,CON-UUID device status"] = absent
 	if got, err := f.find(candidates); err != nil || !reflect.DeepEqual(shareLabels(got), []string{"wlp2s0 (10.42.0.0/24)"}) {
 		t.Fatalf("got %v, %v", shareLabels(got), err)
 	}
@@ -287,7 +287,7 @@ func TestTheSharedInterfacesAreFound(t *testing.T) {
 		out string
 		err error
 	}{out: "phy#0\n\tInterface wlp2s0\n\t\ttype AP\n"}
-	tools["nmcli -t -f DEVICE,CONNECTION device status"] = struct {
+	tools["nmcli -t -f DEVICE,CON-UUID device status"] = struct {
 		out string
 		err error
 	}{out: "enx01:Phone\n"}
@@ -299,7 +299,7 @@ func TestTheSharedInterfacesAreFound(t *testing.T) {
 		out string
 		err error
 	}{err: timeout}
-	tools["nmcli -g ipv4.method connection show Phone"] = struct {
+	tools["nmcli -g ipv4.method connection show uuid Phone"] = struct {
 		out string
 		err error
 	}{err: timeout}
