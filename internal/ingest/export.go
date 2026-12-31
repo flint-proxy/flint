@@ -13,6 +13,14 @@ import (
 	"github.com/flint-proxy/flint/internal/say"
 )
 
+// minClientVersion is the oldest Xray a server asks for by itself, and
+// coreClientVersion the one both cores say to a REALITY server when
+// client-version is not set.
+var (
+	minClientVersion  = []uint64{26, 3, 27}
+	coreClientVersion = []uint64{26, 12, 31}
+)
+
 // Link writes a server as a share link, the kind Parse reads. A server with
 // a setting no link can carry is refused: a link that silently lost it would
 // make another server on the far side.
@@ -46,9 +54,11 @@ func Link(s Server) (string, error) {
 				w.query.Set("sid", sid)
 			}
 			opts.used["support-x25519mlkem768"] = true
-			// A version for a server's minClientVer is not lost: the far side
-			// says a current one of its own. An older one, for maxClientVer, is.
-			if v := clientVersion(opts.text("client-version")); v == nil || slices.Compare(v, []uint64{26, 3, 27}) >= 0 {
+			// A version for a server's minClientVer is not lost: without one the
+			// far side says coreClientVersion or newer. An older one, for
+			// maxClientVer, and one newer than the core's are.
+			v := clientVersion(opts.text("client-version"))
+			if v == nil || slices.Compare(v, minClientVersion) >= 0 && slices.Compare(v, coreClientVersion) <= 0 {
 				opts.used["client-version"] = true
 			}
 			w.leftover(opts, "reality-opts")

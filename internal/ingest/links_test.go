@@ -263,9 +263,9 @@ func TestRealityClientVersion(t *testing.T) {
       download-settings: {server: b.example, reality-opts: {public-key: K, client-version: %s}}
 `
 	servers, refused, n := ParseAll("proxies:\n" + entry("bare", "26.12.31") + entry("quoted", `"26.3.27"`) + entry("old", "1.8.2") +
-		entry("empty", `""`) + fmt.Sprintf(split, "26.12.31") +
+		entry("empty", `""`) + entry("future", "27.1.0") + fmt.Sprintf(split, "26.12.31") +
 		entry("short", "26.12") + entry("large", "26.12.256") + entry("word", "latest") + fmt.Sprintf(split, "26"))
-	if n != 9 || len(servers) != 5 || len(refused) != 4 {
+	if n != 10 || len(servers) != 6 || len(refused) != 4 {
 		t.Fatalf("got %d entries, %d servers, %+v", n, len(servers), refused)
 	}
 	for _, r := range refused {
@@ -273,7 +273,7 @@ func TestRealityClientVersion(t *testing.T) {
 			t.Errorf("got %q", r.Reason)
 		}
 	}
-	for i, want := range []string{"26.12.31", "26.3.27", "1.8.2", "", "26.12.31"} {
+	for i, want := range []string{"26.12.31", "26.3.27", "1.8.2", "", "27.1.0", "26.12.31"} {
 		kept := stored(t, servers[i])
 		if err := Check(kept); err != nil {
 			t.Errorf("%s: %v", kept.Name, err)
@@ -282,9 +282,9 @@ func TestRealityClientVersion(t *testing.T) {
 			t.Errorf("%s: got %v, want %q", kept.Name, got, want)
 		}
 	}
-	// A link has no place for it. One for minClientVer can go; an old one, for
-	// maxClientVer, cannot.
-	for i, carried := range []bool{true, true, false, true} {
+	// A link has no place for it. One the core says or outdoes can go; an old
+	// one, for maxClientVer, and one newer than the core's cannot.
+	for i, carried := range []bool{true, true, false, true, false} {
 		_, err := Link(stored(t, servers[i]))
 		if (err == nil) != carried || err != nil && !strings.Contains(err.Error(), "reality-opts.client-version") {
 			t.Errorf("%s: got %v", servers[i].Name, err)
